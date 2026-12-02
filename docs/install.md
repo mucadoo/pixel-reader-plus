@@ -6,7 +6,7 @@
 2. Put these in one folder on the device, for example `App/PixelReader`:
    - `reader`
    - `resources/fonts`
-   - `resources/dictionary`: `english.txt`, `french.txt`, `portuguese.txt`, `spanish.txt`, `italian.txt`, `german.txt` and `russian.txt`, with the WordNet and Wiktionary notices
+   - `resources/dictionary`: `english.txt`, `french.txt`, `portuguese.txt`, `spanish.txt`, `italian.txt`, `german.txt` and `russian.txt`, with the Wiktionary notice
    - `resources/hyphenation`: `english.txt`, `french.txt` and `portuguese.txt`, with their notice
 3. Start `reader` from the launcher of the device. It looks for `resources` in the folder it was started from, and in the folder of the program when it is not there. Settings and the reading store are kept in that folder as well.
 4. Copy books to the card and open them from the list (see [Put a book on the card](../README.md#put-a-book-on-the-card)).

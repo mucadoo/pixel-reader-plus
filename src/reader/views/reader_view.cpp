@@ -2755,49 +2755,6 @@ std::optional<std::pair<std::string, std::string>> base_form_entry(Dictionary &d
     return std::nullopt;
 }
 
-// "In this book: 14 times" for a single word, with "(rare)" when it turns up only once to three times,
-// so the words worth keeping stand out. Empty for a phrase, or when the style tweak turns it off.
-std::string word_count_note(ReaderViewState &state, const std::string &lookup)
-{
-    if ((state.token_view_styling.get_tweaks() & TWEAK_NO_WORD_COUNT) || lookup.empty() || lookup.find(' ') != std::string::npos || !state.reader)
-    {
-        return "";
-    }
-    constexpr size_t LIMIT = 500;
-    std::vector<SearchHit> hits;
-    try
-    {
-        hits = search_book(*state.reader, lookup, LIMIT, [](int) {}, SearchOptions());
-    }
-    catch (...)
-    {
-        return "";
-    }
-    if (hits.empty())
-    {
-        return "";
-    }
-    const size_t count = hits.size();
-    std::string note = "In this book: ";
-    if (count >= LIMIT)
-    {
-        note += std::to_string(LIMIT) + "+ times";
-    }
-    else if (count == 1)
-    {
-        note += "once";
-    }
-    else
-    {
-        note += std::to_string(count) + " times";
-    }
-    if (count <= 3)
-    {
-        note += " (rare)";
-    }
-    return note;
-}
-
 // Looks the text up in the dictionary of the book language, falling back to English, and shows it.
 // A phrase that has no entry of its own is looked up word by word.
 void show_definition(ReaderViewState &state, const std::string &lookup, const std::string &chosen)
@@ -2847,13 +2804,6 @@ void show_definition(ReaderViewState &state, const std::string &lookup, const st
             show_definition(state, lookup, state.dictionary_name);
             return;
         }
-        {
-            const std::string note = word_count_note(state, lookup);
-            if (!note.empty())
-            {
-                all_body = note + "\n\n" + all_body;
-            }
-        }
         auto entry = std::make_shared<DefinitionView>(lookup, all_body, state.sys_styling);
         entry->set_lookup([&state, chosen](const std::string &word) { show_definition(state, word, chosen); });
         state.view_stack.push(entry);
@@ -2881,22 +2831,12 @@ void show_definition(ReaderViewState &state, const std::string &lookup, const st
     {
         body = *gloss;
         vocabulary::add(lookup, *gloss, state.book_title, now, sentence);
-        const std::string note = word_count_note(state, lookup);
-        if (!note.empty())
-        {
-            body = note + "\n\n" + body;
-        }
     }
     else if (const auto base = lookup.find(' ') == std::string::npos ? base_form_entry(*dictionary, lookup, dictionary_name) : std::nullopt)
     {
         // "running" has no entry but "run" has: show that, and say so.
         body = "(" + base->first + ")\n\n" + base->second;
         vocabulary::add(base->first, base->second, state.book_title, now, sentence);
-        const std::string note = word_count_note(state, lookup);
-        if (!note.empty())
-        {
-            body = note + "\n\n" + body;
-        }
     }
     else
     {

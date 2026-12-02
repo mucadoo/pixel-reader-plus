@@ -2805,6 +2805,7 @@ void show_definition(ReaderViewState &state, const std::string &lookup, const st
             return;
         }
         auto entry = std::make_shared<DefinitionView>(lookup, all_body, state.sys_styling);
+        entry->set_compact(state.token_view_styling.get_short_dictionary());
         entry->set_lookup([&state, chosen](const std::string &word) { show_definition(state, word, chosen); });
         state.view_stack.push(entry);
         return;
@@ -2906,6 +2907,7 @@ void show_definition(ReaderViewState &state, const std::string &lookup, const st
         body,
         state.sys_styling
     );
+    entry->set_compact(state.token_view_styling.get_short_dictionary());
     if (!lookup.empty() && dictionary->available())
     {
         // A word of the entry can be looked up in turn, in the same dictionary.

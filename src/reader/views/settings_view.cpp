@@ -56,7 +56,7 @@ const std::vector<Category> &categories()
         {"Theme and colors", {0, 46, 1, 2, 39, 30, 31, 32, 33, 28}, false},
         {"Page layout", {10, 11, 12, 13, 14, 15, 16, 17, 18, 38}, false},
         {"Text", {19, 20, 23, 24, 40, 29, 37}, false},
-        {"Reading", {5, 50, 25, 26, 21, 27, 47}, false},
+        {"Reading", {5, 50, 25, 26, 21, 27, 51, 47}, false},
         {"Bar and clock", {6, 7, 8, 9, 48, 49, 22}, false},
         {"Library and power", {36, 41, 44, 34, 35, 42}, false},
         {"Controls", {43}, true},
@@ -242,6 +242,7 @@ bool SettingsView::render(SDL_Surface *dest_surface, bool force_render)
         {"Bar position", token_view_styling.get_bar_position() == 1 ? "Top" : "Bottom", true, sys_font},
         {"Bar line", token_view_styling.get_bar_rule() ? "On" : "Off", true, sys_font},
         {"Page jump", page_jump_label(token_view_styling.get_page_jump()), true, sys_font},
+        {"Short entries", token_view_styling.get_short_dictionary() ? "On" : "Off", true, sys_font},
     };
 
     // What is on screen: the groups, or the rows of the group that was opened.
@@ -708,6 +709,10 @@ void SettingsView::on_keypress(SDLKey key)
                     }
                     at = (at + choices.size() + static_cast<size_t>(dir + static_cast<int>(choices.size()))) % choices.size();
                     token_view_styling.set_dictionary(choices[at]);
+                }
+                else if (line_selected == ROW_SHORT_DICTIONARY)
+                {
+                    token_view_styling.set_short_dictionary(!token_view_styling.get_short_dictionary());
                 }
                 else if (line_selected == ROW_SCREEN_DIM)
                 {

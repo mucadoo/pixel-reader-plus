@@ -50,6 +50,7 @@ class DefinitionView: public View
     std::string card_body;
     bool revealed = false;
     bool picking = false;
+    bool compact = false;
     uint32_t picked = 0;
     uint32_t visible_lines = 1;
 
@@ -70,6 +71,7 @@ public:
         invalidate_layout();
     }
     void set_lookup(std::function<void(const std::string &)> callback) { on_lookup = std::move(callback); }
+    void set_compact(bool value) { compact = value; invalidate_layout(); }
     virtual ~DefinitionView();
 
     bool render(SDL_Surface *dest_surface, bool force_render) override;

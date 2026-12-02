@@ -45,6 +45,7 @@ struct TokenViewStylingState
     int highlight_color = 0;
     int screen_dim = 0;
     bool book_styles = true;
+    bool short_dictionary = true;
     int picture_mode = 0;
     int night_from = 21;
     int night_until = 7;
@@ -587,6 +588,20 @@ void TokenViewStyling::set_dictionary(const std::string &name)
     if (state->dictionary != name)
     {
         state->dictionary = name;
+        notify_subscribers();
+    }
+}
+
+bool TokenViewStyling::get_short_dictionary() const
+{
+    return state->short_dictionary;
+}
+
+void TokenViewStyling::set_short_dictionary(bool on)
+{
+    if (state->short_dictionary != on)
+    {
+        state->short_dictionary = on;
         notify_subscribers();
     }
 }

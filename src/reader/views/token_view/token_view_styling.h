@@ -126,6 +126,8 @@ public:
     // language of the book.
     const std::string &get_dictionary() const;
     void set_dictionary(const std::string &name);
+    bool get_short_dictionary() const;
+    void set_short_dictionary(bool on);
 
     // Book search: bit 1 whole words only, bit 2 match case. And the last searches, joined by |.
     int get_search_options() const;

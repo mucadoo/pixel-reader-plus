@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <initializer_list>
+#include <set>
 
 namespace entry_layout
 {
@@ -134,7 +135,7 @@ std::string trim(const std::string &text)
 
 } // namespace
 
-std::vector<Block> parse(const std::string &raw)
+std::vector<Block> parse(const std::string &raw, bool compact)
 {
     std::vector<Block> out;
     bool pos_seen = false;      // inside a part of speech
@@ -246,11 +247,91 @@ std::vector<Block> parse(const std::string &raw)
         out.push_back(sense);
     }
 
-    while (!out.empty() && out.back().kind == Kind::Blank)
+    // Drop pronunciation blocks and subhead sections (such as identical etymologies) that
+    // repeat verbatim in later parts of speech of the same dictionary entry.
+    std::vector<Block> deduped;
+    deduped.reserve(out.size());
+    std::set<std::string> seen_pron;
+    std::set<std::string> seen_subhead;
+    for (size_t i = 0; i < out.size();)
     {
-        out.pop_back();
+        if (out[i].kind == Kind::Section)
+        {
+            seen_pron.clear();
+            seen_subhead.clear();
+            deduped.push_back(std::move(out[i]));
+            ++i;
+            continue;
+        }
+        if (out[i].kind == Kind::Pron)
+        {
+            size_t j = i;
+            std::string key;
+            while (j < out.size() && out[j].kind == Kind::Pron)
+            {
+                if (!key.empty())
+                {
+                    key += '\n';
+                }
+                key += out[j].text;
+                ++j;
+            }
+            if (!compact && seen_pron.insert(key).second)
+            {
+                for (size_t k = i; k < j; ++k)
+                {
+                    deduped.push_back(std::move(out[k]));
+                }
+            }
+            i = j;
+            continue;
+        }
+        if (out[i].kind == Kind::Subhead)
+        {
+            size_t j = i + 1;
+            std::string key = out[i].text;
+            while (j < out.size() && out[j].kind == Kind::Detail)
+            {
+                key += '\n';
+                key += out[j].text;
+                ++j;
+            }
+            if (!compact && seen_subhead.insert(key).second)
+            {
+                for (size_t k = i; k < j; ++k)
+                {
+                    deduped.push_back(std::move(out[k]));
+                }
+            }
+            else if (!deduped.empty() && deduped.back().kind == Kind::Blank)
+            {
+                deduped.pop_back();
+            }
+            i = j;
+            continue;
+        }
+        if (compact && out[i].kind == Kind::Detail)
+        {
+            ++i;
+            continue;
+        }
+        if (out[i].kind == Kind::Blank)
+        {
+            if (!deduped.empty() && deduped.back().kind != Kind::Blank)
+            {
+                deduped.push_back(std::move(out[i]));
+            }
+            ++i;
+            continue;
+        }
+        deduped.push_back(std::move(out[i]));
+        ++i;
     }
-    return out;
+    while (!deduped.empty() && deduped.back().kind == Kind::Blank)
+    {
+        deduped.pop_back();
+    }
+    return deduped;
 }
 
 } // namespace entry_layout

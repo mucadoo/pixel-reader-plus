@@ -35,7 +35,7 @@ struct Block
     size_t dim_end = 0;
 };
 
-std::vector<Block> parse(const std::string &raw);
+std::vector<Block> parse(const std::string &raw, bool compact = false);
 
 } // namespace entry_layout
 

@@ -175,7 +175,7 @@ void DefinitionView::build_layout()
 
     rows.clear();
     using entry_layout::Kind;
-    for (const entry_layout::Block &block : entry_layout::parse(body))
+    for (const entry_layout::Block &block : entry_layout::parse(body, compact))
     {
         if (block.kind == Kind::Blank)
         {
@@ -488,6 +488,7 @@ bool DefinitionView::render(SDL_Surface *dest_surface, bool force_render)
     else if (on_lookup)
     {
         const bool scrollable = rows.size() > visible_lines;
+        const std::string mode_hint = compact ? "Y  Full" : "Y  Short";
         menu_draw::draw_hint_bar(
             dest_surface,
             font,
@@ -495,8 +496,8 @@ bool DefinitionView::render(SDL_Surface *dest_surface, bool force_render)
             line_h,
             picking ? std::vector<std::string> {"Arrows  Move", "A  Look up", "B  Back"}
                     : (scrollable
-                        ? std::vector<std::string> {"L/R  Page", "L1/R1  Section", "A  Pick", "B  Close"}
-                        : std::vector<std::string> {"A  Pick a word", "B  Close"})
+                        ? std::vector<std::string> {"L/R  Page", "L1/R1  Sec", mode_hint, "A  Pick", "B  Close"}
+                        : std::vector<std::string> {mode_hint, "A  Pick", "B  Close"})
         );
     }
 
@@ -602,6 +603,14 @@ void DefinitionView::on_keypress(SDLKey key)
                 picking = false;
                 _needs_render = true;
             }
+            return;
+        }
+        if (key == SW_BTN_Y)
+        {
+            compact = !compact;
+            invalidate_layout();
+            scroll_pos = 0;
+            _needs_render = true;
             return;
         }
         if (key == SW_BTN_A && !words.empty())

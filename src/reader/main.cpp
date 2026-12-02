@@ -566,6 +566,7 @@ int main(int argc, char **argv)
     token_view_styling.set_search_options(settings_get_small_int(state_store, "search_options").value_or(1));
     token_view_styling.set_search_history(state_store.get_setting("search_history").value_or(std::string()));
     token_view_styling.set_dictionary(settings_get_dictionary(state_store).value_or(std::string()));
+    token_view_styling.set_short_dictionary(settings_get_small_int(state_store, "short_dictionary").value_or(1) != 0);
     token_view_styling.set_night_theme(settings_get_night_theme(state_store).value_or(std::string()));
     token_view_styling.set_night_from(settings_get_night_hour(state_store, true).value_or(21));
     token_view_styling.set_night_until(settings_get_night_hour(state_store, false).value_or(7));
@@ -615,6 +616,7 @@ int main(int argc, char **argv)
         settings_set_small_int(state_store, "search_options", token_view_styling.get_search_options());
         state_store.set_setting("search_history", token_view_styling.get_search_history());
         settings_set_dictionary(state_store, token_view_styling.get_dictionary());
+        settings_set_small_int(state_store, "short_dictionary", token_view_styling.get_short_dictionary() ? 1 : 0);
         settings_set_night_theme(state_store, token_view_styling.get_night_theme());
         settings_set_night_hour(state_store, true, token_view_styling.get_night_from());
         settings_set_night_hour(state_store, false, token_view_styling.get_night_until());

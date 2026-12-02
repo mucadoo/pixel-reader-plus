@@ -482,6 +482,33 @@ static bool matches_search(const TokenViewState &state, const LayoutWord &word)
     return false;
 }
 
+// Shortens a bar text with "..." until it is no wider than max_w. Empty when even that does not fit.
+static std::string fit_bar_text(TTF_Font *font, const std::string &text, int max_w)
+{
+    std::string cut = text;
+    while (!cut.empty())
+    {
+        size_t n = cut.size() - 1;
+        while (n > 0 && (static_cast<unsigned char>(cut[n]) & 0xC0) == 0x80)
+        {
+            --n;
+        }
+        cut.resize(n);
+        while (!cut.empty() && cut.back() == ' ')
+        {
+            cut.pop_back();
+        }
+        const std::string candidate = cut + "...";
+        int w = 0;
+        int h = 0;
+        if (TTF_SizeUTF8(font, candidate.c_str(), &w, &h) == 0 && w <= max_w)
+        {
+            return candidate;
+        }
+    }
+    return std::string();
+}
+
 static std::string bar_text(const TokenViewState &state, BarItem item)
 {
     char text[64];
@@ -1223,58 +1250,96 @@ bool TokenView::render(SDL_Surface *dest_surface, bool force_render)
         line_y = state->bar_line_y();
         SDL_Rect title_crop_rect = {0, 0, 0, (Uint16)line_height};
 
-        // The three slots of the bar. The right and middle slots take the room
-        // they need and the left one gets what is left, cut short if it must.
+        // The three slots of the bar share the width. Each keeps the width its text needs when the
+        // total fits. When it does not, the shortest texts are shown whole first and the room that is
+        // left is split evenly between the longer ones, which are cut short with "...".
         const BarItem items[3] = {
             state->token_view_styling.get_bar_left(),
             state->token_view_styling.get_bar_middle(),
             state->token_view_styling.get_bar_right()
         };
+        std::string text[3];
         surface_unique_ptr slot[3];
+        int width[3] = {0, 0, 0};
+        int count = 0;
         for (int i = 0; i < 3; ++i)
         {
-            const std::string text = bar_text(*state, items[i]);
-            if (!text.empty())
+            text[i] = bar_text(*state, items[i]);
+            if (!text[i].empty())
             {
-                slot[i].reset(TTF_RenderUTF8_Shaded(font, text.c_str(), theme.secondary_text, theme.background));
+                slot[i].reset(TTF_RenderUTF8_Shaded(font, text[i].c_str(), theme.secondary_text, theme.background));
+                if (slot[i])
+                {
+                    width[i] = slot[i]->w;
+                    ++count;
+                }
             }
         }
 
         const int bar_y = line_y + line_padding / 2;
         const int bar_gap = line_padding * 3;
         const int full_w = static_cast<int>(SCREEN_WIDTH) - line_padding * 2;
-        auto draw_slot = [&](SDL_Surface *surface, int x, int max_w) {
-            if (!surface || max_w <= 0)
+        const int available = full_w - bar_gap * std::max(0, count - 1);
+
+        int natural_total = width[0] + width[1] + width[2];
+        if (natural_total > available)
+        {
+            int order[3] = {0, 1, 2};
+            std::sort(order, order + 3, [&](int x, int y) { return width[x] < width[y]; });
+            int remaining = available;
+            int left = count;
+            for (int k = 0; k < 3; ++k)
+            {
+                const int i = order[k];
+                if (!slot[i])
+                {
+                    continue;
+                }
+                const int share = std::max(0, remaining / left);
+                if (width[i] > share)
+                {
+                    const std::string fitted = fit_bar_text(font, text[i], share);
+                    if (!fitted.empty())
+                    {
+                        slot[i].reset(TTF_RenderUTF8_Shaded(font, fitted.c_str(), theme.secondary_text, theme.background));
+                    }
+                    width[i] = slot[i] ? std::min(slot[i]->w, share) : 0;
+                }
+                remaining -= width[i];
+                --left;
+            }
+        }
+
+        auto draw_slot = [&](SDL_Surface *surface, int x, int w) {
+            if (!surface || w <= 0)
             {
                 return;
             }
-            SDL_Rect crop = {0, 0, static_cast<Uint16>(std::min(surface->w, max_w)), static_cast<Uint16>(line_height)};
+            SDL_Rect crop = {0, 0, static_cast<Uint16>(std::min(surface->w, w)), static_cast<Uint16>(line_height)};
             SDL_Rect dest_rect = {static_cast<Sint16>(x), static_cast<Sint16>(bar_y), 0, 0};
             SDL_BlitSurface(surface, &crop, dest_surface, &dest_rect);
         };
 
-        int limit = static_cast<int>(SCREEN_WIDTH) - line_padding; // where the next slot to the left must end
+        // Left slot at the left edge, right slot at the right edge, and the middle one centered
+        // as far as the two neighbors allow.
+        const int left_end = slot[0] ? line_padding + width[0] + bar_gap : line_padding;
+        const int right_start = slot[2]
+            ? static_cast<int>(SCREEN_WIDTH) - line_padding - width[2]
+            : static_cast<int>(SCREEN_WIDTH) - line_padding + bar_gap;
+        if (slot[0])
+        {
+            draw_slot(slot[0].get(), line_padding, width[0]);
+        }
         if (slot[2])
         {
-            const int w = std::min(slot[2]->w, full_w);
-            draw_slot(slot[2].get(), static_cast<int>(SCREEN_WIDTH) - line_padding - w, w);
-            limit = static_cast<int>(SCREEN_WIDTH) - line_padding - w - bar_gap;
+            draw_slot(slot[2].get(), right_start, width[2]);
         }
         if (slot[1])
         {
-            const int w = std::min(slot[1]->w, full_w);
-            int x = (static_cast<int>(SCREEN_WIDTH) - w) / 2;
-            if (x + w > limit)
-            {
-                x = limit - w;
-            }
-            x = std::max(x, line_padding);
-            draw_slot(slot[1].get(), x, std::min(w, limit - x));
-            limit = x - bar_gap;
-        }
-        if (slot[0])
-        {
-            draw_slot(slot[0].get(), line_padding, limit - line_padding);
+            const int highest = right_start - bar_gap - width[1];
+            int x = (static_cast<int>(SCREEN_WIDTH) - width[1]) / 2;
+            x = std::max(left_end, std::min(x, highest));
+            draw_slot(slot[1].get(), x, width[1]);
         }
     }
 

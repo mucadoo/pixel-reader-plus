@@ -684,10 +684,13 @@ static void layout_visible_words(TokenViewState &state)
                 {
                     text_h = std::max(text_h, piece.h);
                 }
-                // A larger chapter title used to sit in the middle of its taller slot,
-                // so those pages started lower than a normal chapter. Keep the top aligned.
+                // Keep chapter titles top-aligned so pages start at the same height, but
+                // bottom-align taller body lines (such as a drop cap on the first line) so the
+                // gap to the next line matches normal line spacing.
                 int text_y = line_y + (text_line->slot_span > 1
-                    ? line_padding / 2
+                    ? (text_line->header_level > 0
+                        ? line_padding / 2
+                        : std::max(0, box_h - text_h - line_padding / 2))
                     : std::max(0, (box_h - text_h) / 2));
 
                 TokenViewState::VisibleText visual;

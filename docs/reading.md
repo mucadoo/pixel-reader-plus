@@ -36,7 +36,7 @@ Press **Y** on a page. A cursor sits on a word near the middle of the page (in P
 | A | Open a small menu over the page, with **Look up**, **Look up in...** (when there is more than one dictionary), **Search book**, **Highlight**, **Underline**, and **Strike out**. Look up and Search use the word at the cursor. The three marks cover the whole selection. If that stretch is already marked, the last rows are replaced by **Remove highlight**. **B** returns to the word. |
 | B or Y | Leave word selection. The shoulders still turn the page. |
 
-**Look up** opens the definition full screen. Up and down scroll a long definition. Any other button closes it.
+**Look up** opens the definition full screen. Up and down scroll a long definition, A picks a word inside the entry, and B closes it.
 
 The dictionary follows the language the book declares (`dc:language`): `en`, `fr`, `pt`, `es`, `it`, `de` or `ru`, with any region such as `pt-BR`. A book in another language, a `.txt` file, or a language whose dictionary file is not on the card uses the English one.
 

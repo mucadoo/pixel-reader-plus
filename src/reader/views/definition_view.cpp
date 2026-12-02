@@ -642,5 +642,8 @@ void DefinitionView::on_keypress(SDLKey key)
         }
         return;
     }
-    _is_done = true;
+    if (key == SW_BTN_B)
+    {
+        _is_done = true;
+    }
 }

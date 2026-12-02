@@ -228,10 +228,10 @@ std::vector<std::unique_ptr<DisplayLine>> TokenLineScroller::render_display_line
             {
                 TTF_Font *sample = style_font(run_scale, pre, style_flags(base_bold, base_italic));
                 int glyph_h = sample ? detect_line_height(sample) : static_cast<int>(line_height_pixels);
-                slot_span = std::max(1, (glyph_h + 4 + static_cast<int>(line_height_pixels) - 1) / static_cast<int>(line_height_pixels));
-                if (run_scale >= 1.5f)
+                int lh = std::max(1, static_cast<int>(line_height_pixels));
+                if (glyph_h > lh + lh / 3)
                 {
-                    slot_span = std::max(slot_span, 2);
+                    slot_span = std::max(1, (glyph_h + lh - 1) / lh);
                 }
             }
             return slot_span;

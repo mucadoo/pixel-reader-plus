@@ -234,6 +234,26 @@ void DefinitionView::build_layout()
         }
     }
     words.clear();
+    auto is_trim_punct = [](const std::string &s, size_t at, size_t next) {
+        const size_t len = next - at;
+        if (len == 1)
+        {
+            unsigned char c = static_cast<unsigned char>(s[at]);
+            return c < 0x80 && !std::isalnum(c);
+        }
+        uint32_t cp = 0;
+        const unsigned char b0 = static_cast<unsigned char>(s[at]);
+        if (len == 2)
+        {
+            cp = ((b0 & 0x1Fu) << 6) | (static_cast<unsigned char>(s[at + 1]) & 0x3Fu);
+        }
+        else if (len == 3)
+        {
+            cp = ((b0 & 0x0Fu) << 12) | ((static_cast<unsigned char>(s[at + 1]) & 0x3Fu) << 6)
+                | (static_cast<unsigned char>(s[at + 2]) & 0x3Fu);
+        }
+        return cp == 0x00AB || cp == 0x00BB || (cp >= 0x2000 && cp <= 0x206F);
+    };
     for (uint32_t i = 0; i < lines.size(); ++i)
     {
         if (line_is_pos[i])
@@ -253,9 +273,34 @@ void DefinitionView::build_layout()
             {
                 ++at;
             }
-            if (at > begin)
+            uint32_t end = at;
+            // Trim leading and trailing punctuation so the cursor only highlights the word itself.
+            while (begin < end)
             {
-                words.push_back({i, begin, at});
+                const char *next = utf8_step(line.c_str() + begin);
+                size_t next_pos = static_cast<size_t>(next - line.c_str());
+                if (next_pos <= begin || next_pos > end || !is_trim_punct(line, begin, next_pos))
+                {
+                    break;
+                }
+                begin = static_cast<uint32_t>(next_pos);
+            }
+            while (end > begin)
+            {
+                size_t prev = end - 1;
+                while (prev > begin && (static_cast<unsigned char>(line[prev]) & 0xC0) == 0x80)
+                {
+                    --prev;
+                }
+                if (!is_trim_punct(line, prev, end))
+                {
+                    break;
+                }
+                end = static_cast<uint32_t>(prev);
+            }
+            if (end > begin)
+            {
+                words.push_back({i, begin, end});
             }
         }
     }
@@ -514,8 +559,11 @@ void DefinitionView::on_keypress(SDLKey key)
         }
         else if (revealed && key == SW_BTN_DOWN)
         {
-            ++scroll_pos;
-            _needs_render = true;
+            if (scroll_pos + visible_lines < lines.size())
+            {
+                ++scroll_pos;
+                _needs_render = true;
+            }
         }
         return;
     }
@@ -587,8 +635,11 @@ void DefinitionView::on_keypress(SDLKey key)
     }
     if (key == SW_BTN_DOWN)
     {
-        ++scroll_pos;
-        _needs_render = true;
+        if (scroll_pos + visible_lines < lines.size())
+        {
+            ++scroll_pos;
+            _needs_render = true;
+        }
         return;
     }
     _is_done = true;

@@ -684,14 +684,34 @@ static void layout_visible_words(TokenViewState &state)
                 {
                     text_h = std::max(text_h, piece.h);
                 }
-                // Keep chapter titles top-aligned so pages start at the same height, but
-                // bottom-align taller body lines (such as a drop cap on the first line) so the
-                // gap to the next line matches normal line spacing.
-                int text_y = line_y + (text_line->slot_span > 1
-                    ? (text_line->header_level > 0
-                        ? line_padding / 2
-                        : std::max(0, box_h - text_h - line_padding / 2))
-                    : std::max(0, (box_h - text_h) / 2));
+                // Chapter titles stay top-aligned so pages start at the same height. A body line that
+                // spans slots (a drop cap on its first line) keeps its words on the baseline a normal
+                // line has in the slot below. The drop cap's own descent is left out of that, so the gap
+                // to the next line stays one line spacing.
+                int text_y = 0;
+                if (text_line->slot_span > 1 && text_line->header_level > 0)
+                {
+                    text_y = line_y + line_padding / 2;
+                }
+                else if (text_line->slot_span > 1)
+                {
+                    int max_ascent = 0;
+                    int text_descent = 0;
+                    bool first_piece = true;
+                    for (const DrawnPiece &piece : layout.pieces)
+                    {
+                        max_ascent = std::max(max_ascent, piece.ascent);
+                        const int descent = piece.h - piece.ascent;
+                        text_descent = first_piece ? descent : std::min(text_descent, descent);
+                        first_piece = false;
+                    }
+                    const int half_gap = (line_padding + state.spacing_extra) / 2;
+                    text_y = line_y + box_h - half_gap - text_descent - max_ascent;
+                }
+                else
+                {
+                    text_y = line_y + std::max(0, (box_h - text_h) / 2);
+                }
 
                 TokenViewState::VisibleText visual;
                 visual.present = true;

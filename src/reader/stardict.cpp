@@ -104,6 +104,32 @@ std::string strip_markup(const std::string &markup)
                 }
                 name.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(t))));
             }
+            if (name == "style" || name == "script")
+            {
+                // The stylesheet or script inside is not text: skip to the closing tag.
+                const std::string closing = "</" + name;
+                size_t end = std::string::npos;
+                for (size_t k = close + 1; k + closing.size() <= markup.size(); ++k)
+                {
+                    bool same = true;
+                    for (size_t m = 0; m < closing.size() && same; ++m)
+                    {
+                        same = std::tolower(static_cast<unsigned char>(markup[k + m])) == closing[m];
+                    }
+                    if (same)
+                    {
+                        end = k;
+                        break;
+                    }
+                }
+                if (end == std::string::npos)
+                {
+                    break;
+                }
+                const size_t after = markup.find('>', end);
+                i = after == std::string::npos ? markup.size() : after;
+                continue;
+            }
             if (name == "br" || name == "p" || name == "div" || name == "li" || name == "tr" || name == "k" || name == "def" || name == "ex")
             {
                 if (!out.empty() && out.back() != '\n')
@@ -236,6 +262,8 @@ bool read_info(const std::filesystem::path &ifo, Info &out)
     out.idx += ".idx";
     out.dict = base;
     out.dict += ".dict";
+    out.syn = base;
+    out.syn += ".syn";
     out.compressed = false;
     if (!std::filesystem::exists(out.dict, ec))
     {
@@ -247,7 +275,7 @@ bool read_info(const std::filesystem::path &ifo, Info &out)
 }
 
 bool read_index(const Info &info, const std::function<std::string(const std::string &)> &fold,
-                std::vector<Entry> &out, const std::function<void(int)> &progress)
+                std::vector<Entry> &out, std::string &keys, const std::function<void(int)> &progress)
 {
     std::ifstream in(info.idx, std::ios::binary);
     if (!in)
@@ -281,15 +309,20 @@ bool read_index(const Info &info, const std::function<std::string(const std::str
         {
             break;
         }
+        const std::string written(data.data() + at, key_length);
+        std::string folded = fold(written);
         Entry entry;
-        entry.key = fold(std::string(data.data() + at, key_length));
-        for (char &c : entry.key)
+        entry.lower = folded == written;
+        for (char &c : folded)
         {
             if (c == '\t' || c == '\n' || c == '\r')
             {
                 c = ' ';
             }
         }
+        entry.key_offset = static_cast<uint32_t>(keys.size());
+        entry.key_length = static_cast<uint32_t>(folded.size());
+        keys += folded;
         if (info.offset_bits == 64)
         {
             entry.offset = (static_cast<uint64_t>(be32(bytes + numbers)) << 32) | be32(bytes + numbers + 4);
@@ -300,10 +333,7 @@ bool read_index(const Info &info, const std::function<std::string(const std::str
             entry.offset = be32(bytes + numbers);
             entry.size = be32(bytes + numbers + 4);
         }
-        if (!entry.key.empty())
-        {
-            out.push_back(std::move(entry));
-        }
+        out.push_back(entry);
         at = numbers + number_size;
         const size_t percent = at * 90 / total;
         if (progress && percent != last_percent)
@@ -312,13 +342,73 @@ bool read_index(const Info &info, const std::function<std::string(const std::str
             progress(static_cast<int>(percent));
         }
     }
-    // The index is sorted its own way, so sort by the folded keys; the first of equal words stays first.
-    std::stable_sort(out.begin(), out.end(), [](const Entry &a, const Entry &b) { return a.key < b.key; });
     if (progress)
     {
         progress(100);
     }
     return !out.empty();
+}
+
+bool read_synonyms(const Info &info, const std::vector<Entry> &headwords,
+                   const std::function<std::string(const std::string &)> &fold, std::vector<Entry> &out,
+                   std::string &keys)
+{
+    std::ifstream in(info.syn, std::ios::binary);
+    if (!in)
+    {
+        return false;
+    }
+    in.seekg(0, std::ios::end);
+    const auto size = in.tellg();
+    if (size <= 0)
+    {
+        return false;
+    }
+    in.seekg(0);
+    std::string data(static_cast<size_t>(size), '\0');
+    in.read(data.data(), size);
+    const size_t total = static_cast<size_t>(in.gcount());
+    const unsigned char *bytes = reinterpret_cast<const unsigned char *>(data.data());
+    // Each record is a word, a zero byte, and the 32-bit index of the headword it stands for.
+    size_t at = 0;
+    while (at < total)
+    {
+        const char *end = static_cast<const char *>(std::memchr(data.data() + at, '\0', total - at));
+        if (!end)
+        {
+            break;
+        }
+        const size_t key_length = static_cast<size_t>(end - (data.data() + at));
+        const size_t number = at + key_length + 1;
+        if (number + 4 > total)
+        {
+            break;
+        }
+        const uint32_t target = be32(bytes + number);
+        if (key_length > 0 && target < headwords.size() && headwords[target].key_length > 0)
+        {
+            std::string folded = fold(std::string(data.data() + at, key_length));
+            for (char &c : folded)
+            {
+                if (c == '\t' || c == '\n' || c == '\r')
+                {
+                    c = ' ';
+                }
+            }
+            if (!folded.empty())
+            {
+                Entry entry;
+                entry.key_offset = static_cast<uint32_t>(keys.size());
+                entry.key_length = static_cast<uint32_t>(folded.size());
+                entry.offset = headwords[target].offset;
+                entry.size = headwords[target].size;
+                keys += folded;
+                out.push_back(entry);
+            }
+        }
+        at = number + 4;
+    }
+    return true;
 }
 
 Articles::Articles(Info info_in)

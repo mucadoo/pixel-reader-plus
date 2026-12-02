@@ -9,6 +9,8 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace
@@ -164,33 +166,27 @@ std::vector<std::string> all_dictionary_names()
         for (const auto &item : std::filesystem::directory_iterator(folder, ec))
         {
             std::error_code ec_file;
-            if (item.is_directory(ec_file) || (item.is_regular_file(ec_file) && item.path().extension() == ".ifo"))
+            if (item.is_directory(ec_file))
             {
-                const std::string entry_name = item.is_directory(ec_file) ? item.path().filename().string() : item.path().stem().string();
+                const std::string entry_name = item.path().filename().string();
                 if (!find_ifo(entry_name).empty())
                 {
                     names.insert(entry_name);
                 }
-                continue;
             }
-            if (!item.is_regular_file(ec_file) || item.path().extension() != ".txt")
+            else if (item.is_regular_file(ec_file) && item.path().extension() == ".ifo")
             {
-                continue;
-            }
-            std::string name = item.path().stem().string();
-            std::string lower = name;
-            for (char &c : lower)
-            {
-                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            }
-            if (lower.compare(0, 7, "license") != 0)
-            {
-                names.insert(name);
+                const std::string entry_name = item.path().stem().string();
+                if (!find_ifo(entry_name).empty())
+                {
+                    names.insert(entry_name);
+                }
             }
         }
     }
     return std::vector<std::string>(names.begin(), names.end());
 }
+
 namespace
 {
 
@@ -289,96 +285,9 @@ void Dictionary::ensure_loaded(const std::function<void(int)> &progress)
         return;
     }
     loaded = true;
-
-    const std::string candidates[] = {
-        "resources/dictionary/" + name + ".txt",
-        "/mnt/SDCARD/App/PixelReader/resources/dictionary/" + name + ".txt",
-    };
-    std::ifstream in;
-    for (const std::string &path : candidates)
-    {
-        in.open(path, std::ios::binary);
-        if (in)
-        {
-            break;
-        }
-        in.clear();
-    }
-    if (!in.is_open())
-    {
-        load_stardict(progress);
-        return;
-    }
-
-    in.seekg(0, std::ios::end);
-    auto size = in.tellg();
-    if (size <= 0)
-    {
-        return;
-    }
-    in.seekg(0);
-    const size_t total = static_cast<size_t>(size);
-    data.resize(total);
-
-    // Read in pieces so progress can be shown, and find the line starts as we go.
-    const size_t piece = 1 << 20;
-    lines.push_back(0);
-    size_t done = 0;
-    while (done < total)
-    {
-        const size_t want = std::min(piece, total - done);
-        in.read(data.data() + done, static_cast<std::streamsize>(want));
-        const size_t got = static_cast<size_t>(in.gcount());
-        if (got == 0)
-        {
-            break;
-        }
-        const char *begin = data.data() + done;
-        const char *end = begin + got;
-        for (const char *p = begin; (p = static_cast<const char *>(std::memchr(p, '\n', static_cast<size_t>(end - p)))); ++p)
-        {
-            lines.push_back(static_cast<uint32_t>(p - data.data() + 1));
-        }
-        done += got;
-        if (progress)
-        {
-            progress(static_cast<int>(done * 100 / total));
-        }
-    }
-    data.resize(done);
-    if (!lines.empty() && lines.back() >= data.size())
-    {
-        lines.pop_back();
-    }
-    ok = done > 0 && !lines.empty();
-
-    // Dictionaries that came with the reader are sorted. One of your own may not be.
-    if (ok && name != "english" && name != "french" && name != "portuguese" && name != "spanish" && name != "italian"
-        && name != "german" && name != "russian")
-    {
-        const auto key_end = [this](uint32_t start) {
-            size_t tab = data.find('\t', start);
-            const size_t eol = data.find('\n', start);
-            if (tab == std::string::npos || (eol != std::string::npos && tab > eol))
-            {
-                tab = eol == std::string::npos ? data.size() : eol;
-            }
-            return tab;
-        };
-        const auto less = [this, &key_end](uint32_t a, uint32_t b) {
-            const size_t ea = key_end(a);
-            const size_t eb = key_end(b);
-            return compare_key(std::string(data, a, ea - a), data.data() + b, eb - b) < 0;
-        };
-        if (!std::is_sorted(lines.begin(), lines.end(), less))
-        {
-            std::stable_sort(lines.begin(), lines.end(), less);
-        }
-    }
+    load_stardict(progress);
 }
 
-// A StarDict dictionary is turned into the same sorted lines as a text one, but each line holds only the
-// word and where its article is. The article is read from the file when the word is looked up.
 bool Dictionary::load_stardict(const std::function<void(int)> &progress)
 {
     const std::filesystem::path ifo = find_ifo(name);
@@ -387,42 +296,162 @@ bool Dictionary::load_stardict(const std::function<void(int)> &progress)
     {
         return false;
     }
-    std::vector<stardict::Entry> entries;
-    if (!stardict::read_index(info, fold_key, entries, progress))
+    // The folded spellings of the index and of the .syn file, one after another in one text.
+    std::string spellings;
+    std::vector<stardict::Entry> words;
+    if (!stardict::read_index(info, fold_key, words, spellings, progress))
     {
         return false;
     }
-    data.clear();
-    lines.clear();
-    for (const stardict::Entry &entry : entries)
+    // The .syn file adds inflected forms and synonyms. Each shows the articles of the word it stands for.
+    std::vector<stardict::Entry> synonyms;
+    stardict::read_synonyms(info, words, fold_key, synonyms, spellings);
+
+    const auto spelling = [&spellings](const stardict::Entry &entry) {
+        return std::string_view(spellings.data() + entry.key_offset, entry.key_length);
+    };
+    const auto by_spelling = [&spelling](const stardict::Entry &a, const stardict::Entry &b) { return spelling(a) < spelling(b); };
+    std::stable_sort(words.begin(), words.end(), by_spelling);
+    std::stable_sort(synonyms.begin(), synonyms.end(), by_spelling);
+
+    // One line per spelling. Its places are the articles of the index words with that spelling, then the
+    // articles of its synonyms, so a form such as "ran" also shows the word it is a form of. The places are
+    // separated by ';' and a few are kept.
+    constexpr size_t MAX_PLACES = 8;
+    constexpr size_t MAX_SYNONYM_PLACES = 4;
+    using Place = std::pair<uint64_t, uint32_t>;
+    const auto add_place = [](std::vector<Place> &places, const stardict::Entry &entry) {
+        for (const Place &place : places)
+        {
+            if (place.first == entry.offset && place.second == entry.size)
+            {
+                return;
+            }
+        }
+        places.emplace_back(entry.offset, entry.size);
+    };
+
+    // Reserved up front so that building the text does not copy it as it grows.
+    size_t reserve_bytes = 0;
+    for (const stardict::Entry &entry : words)
     {
+        reserve_bytes += entry.key_length + 24;
+    }
+    for (const stardict::Entry &entry : synonyms)
+    {
+        reserve_bytes += entry.key_length + 24;
+    }
+    data.clear();
+    data.reserve(reserve_bytes);
+    lines.clear();
+    lines.reserve(words.size() + synonyms.size());
+    size_t h = 0;
+    size_t s = 0;
+    while (h < words.size() && words[h].key_length == 0)
+    {
+        ++h;
+    }
+    while (h < words.size() || s < synonyms.size())
+    {
+        const bool word_first = h < words.size() && (s >= synonyms.size() || spelling(words[h]) <= spelling(synonyms[s]));
+        const std::string_view key = word_first ? spelling(words[h]) : spelling(synonyms[s]);
+
+        std::vector<Place> places;
+        size_t h_end = h;
+        while (h_end < words.size() && spelling(words[h_end]) == key)
+        {
+            ++h_end;
+        }
+        // A word spelled in lowercase in the index comes before the capitalized ones (RAN, Ran).
+        std::vector<const stardict::Entry *> same_word;
+        for (size_t i = h; i < h_end; ++i)
+        {
+            same_word.push_back(&words[i]);
+        }
+        std::stable_sort(same_word.begin(), same_word.end(), [](const stardict::Entry *a, const stardict::Entry *b) { return a->lower && !b->lower; });
+        for (const stardict::Entry *entry : same_word)
+        {
+            if (places.size() >= MAX_PLACES)
+            {
+                break;
+            }
+            add_place(places, *entry);
+        }
+        h = h_end;
+
+        size_t s_end = s;
+        while (s_end < synonyms.size() && spelling(synonyms[s_end]) == key)
+        {
+            ++s_end;
+        }
+        size_t synonym_places = 0;
+        for (size_t i = s; i < s_end && places.size() < MAX_PLACES && synonym_places < MAX_SYNONYM_PLACES; ++i)
+        {
+            const size_t before = places.size();
+            add_place(places, synonyms[i]);
+            synonym_places += places.size() - before;
+        }
+        s = s_end;
+
         lines.push_back(static_cast<uint32_t>(data.size()));
-        data += entry.key;
+        data.append(key.data(), key.size());
         data += '\t';
         data += '\x01';
-        data += std::to_string(entry.offset);
-        data += ',';
-        data += std::to_string(entry.size);
+        for (size_t i = 0; i < places.size(); ++i)
+        {
+            if (i > 0)
+            {
+                data += ';';
+            }
+            data += std::to_string(places[i].first);
+            data += ',';
+            data += std::to_string(places[i].second);
+        }
         data += '\n';
     }
+    std::vector<stardict::Entry>().swap(words);
+    std::vector<stardict::Entry>().swap(synonyms);
+    std::string().swap(spellings);
+
     articles = std::make_shared<stardict::Articles>(info);
     ok = !lines.empty();
     return ok;
 }
 
-// The text for a stored line: a plain gloss as it is, a StarDict place looked up in its file.
+// The text for a stored line: a plain gloss as it is, or the articles of a StarDict line, one after another.
 std::optional<std::string> Dictionary::resolve(std::string gloss) const
 {
     if (gloss.empty() || gloss[0] != '\x01' || !articles)
     {
         return gloss;
     }
-    const size_t comma = gloss.find(',');
-    if (comma == std::string::npos)
+    std::string text;
+    size_t at = 1;
+    while (at <= gloss.size())
     {
-        return std::nullopt;
+        size_t end = gloss.find(';', at);
+        if (end == std::string::npos)
+        {
+            end = gloss.size();
+        }
+        const std::string place = gloss.substr(at, end - at);
+        at = end + 1;
+        const size_t comma = place.find(',');
+        if (comma == std::string::npos)
+        {
+            continue;
+        }
+        const std::string article = articles->text(std::strtoull(place.c_str(), nullptr, 10), static_cast<uint32_t>(std::strtoul(place.c_str() + comma + 1, nullptr, 10)));
+        if (article.empty())
+        {
+            continue;
+        }
+        if (!text.empty())
+        {
+            text += "\n\n";
+        }
+        text += article;
     }
-    const std::string text = articles->text(std::strtoull(gloss.c_str() + 1, nullptr, 10), static_cast<uint32_t>(std::strtoul(gloss.c_str() + comma + 1, nullptr, 10)));
     if (text.empty())
     {
         return std::nullopt;

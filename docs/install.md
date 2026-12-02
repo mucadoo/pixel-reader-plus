@@ -6,12 +6,30 @@
 2. Put these in one folder on the device, for example `App/PixelReader`:
    - `reader`
    - `resources/fonts`
-   - `resources/dictionary`: `english.txt`, `french.txt`, `portuguese.txt`, `spanish.txt`, `italian.txt`, `german.txt` and `russian.txt`, with the Wiktionary notice
+   - `resources/dictionary`: one folder for each language (`english`, `french`, `portuguese`, `spanish`, `italian`, `german` and `russian`), each holding the StarDict files of that dictionary (see [Dictionaries](#dictionaries)), and the Wiktionary notice (`LICENSE-wiktionary.txt`)
    - `resources/hyphenation`: `english.txt`, `french.txt` and `portuguese.txt`, with their notice
 3. Start `reader` from the launcher of the device. It looks for `resources` in the folder it was started from, and in the folder of the program when it is not there. Settings and the reading store are kept in that folder as well.
 4. Copy books to the card and open them from the list (see [Put a book on the card](../README.md#put-a-book-on-the-card)).
 
 The reader only needs the libraries the device already has: SDL 1.2, SDL_ttf, SDL_image, libzip and libxml2.
+
+## Dictionaries
+
+The reader reads only StarDict dictionaries (the format KOReader uses). They are not in this repository because they are large. Download the archives from the [wiktionary_stardict release 20261128](https://github.com/xxyzz/wiktionary_stardict/releases/tag/20261128) and, for each language, extract it and rename its folder to the language name:
+
+| Language | Archive | Folder on the card |
+|---|---|---|
+| English | `en-en.tar.zst` (English Wiktionary, English definitions) | `english` |
+| French | `fr-en.tar.zst` | `french` |
+| Portuguese | `pt-en.tar.zst` | `portuguese` |
+| Spanish | `es-en.tar.zst` | `spanish` |
+| Italian | `it-en.tar.zst` | `italian` |
+| German | `de-en.tar.zst` | `german` |
+| Russian | `ru-en.tar.zst` | `russian` |
+
+The archive for `fr-en` extracts to a folder `fr-en` with `fr-en.ifo`, `fr-en.idx`, `fr-en.dict.dz` and `fr-en.syn`. Keep those four files (the `.css` and `res` folder are not needed) in `resources/dictionary/french`. The other languages work the same way. The `X-en` dictionaries give English meanings for the foreign word. A language with no folder uses the English dictionary, and the book menu lists only the folders on the card.
+
+On Windows the archives open with `tar -xf` (Windows 10 and later). The [spruce-patch](https://github.com/mucadoo/spruce-patch) installer does this for you.
 
 ## On spruceOS
 

@@ -905,24 +905,72 @@ static void draw_text_line_body(
             continue;
         }
         SDL_Color bg = piece_background(piece);
-        bool on_selection = bg.r == theme.highlight_background.r
-            && bg.g == theme.highlight_background.g
-            && bg.b == theme.highlight_background.b;
-        SDL_Color fg = on_selection ? theme.highlight_text : theme.main_text;
-        SDL_Surface *surface = render_text_shaded(run_font, piece.text.c_str(), fg, bg);
-        if (!surface)
-        {
-            continue;
-        }
         int dy = max_ascent - piece.ascent;
-        SDL_Rect dest = {
-            static_cast<Sint16>(piece.x + visual.origin),
-            static_cast<Sint16>(visual.text_y + dy),
-            0,
-            0
-        };
-        SDL_BlitSurface(surface, nullptr, dest_surface, &dest);
-        SDL_FreeSurface(surface);
+        const int piece_left = piece.x + visual.origin;
+        const int piece_right = piece_left + piece.w;
+        const bool piece_has_mark = bg.r != theme.background.r
+            || bg.g != theme.background.g
+            || bg.b != theme.background.b;
+
+        // Draw the piece on the plain background first so punctuation outside a word stays unmarked.
+        if (SDL_Surface *surface = render_text_shaded(run_font, piece.text.c_str(), theme.main_text, theme.background))
+        {
+            SDL_Rect dest = {
+                static_cast<Sint16>(piece_left),
+                static_cast<Sint16>(visual.text_y + dy),
+                0,
+                0
+            };
+            SDL_BlitSurface(surface, nullptr, dest_surface, &dest);
+            SDL_FreeSurface(surface);
+        }
+
+        if (piece_has_mark)
+        {
+            DocAddr range_begin = state.anchor_begin < state.selected_begin ? state.anchor_begin : state.selected_begin;
+            DocAddr range_end = state.anchor_end > state.focus_end ? state.anchor_end : state.focus_end;
+            for (const LayoutWord &word : visual.layout.words)
+            {
+                if (word.x >= piece_right || word.x + word.w <= piece_left)
+                {
+                    continue;
+                }
+                const bool selected = state.selecting && state.has_selection && word.begin >= range_begin && word.begin < range_end;
+                int marker_index = selected ? -1 : highlight_marker_at(state.highlights, word.begin);
+                if (!selected && marker_index < 0 && matches_search(state, word))
+                {
+                    marker_index = 0;
+                }
+                if (!selected && marker_index < 0)
+                {
+                    continue;
+                }
+                const SDL_Color word_bg = selected ? theme.highlight_background : marker_color(marker_index);
+                const SDL_Color word_fg = selected ? theme.highlight_text : theme.main_text;
+                if (SDL_Surface *marked_surface = render_text_shaded(run_font, piece.text.c_str(), word_fg, word_bg))
+                {
+                    const int src_x = std::max(0, word.x - piece_left);
+                    const int src_end = std::min(marked_surface->w, word.x + word.w - piece_left);
+                    if (src_end > src_x)
+                    {
+                        SDL_Rect from = {
+                            static_cast<Sint16>(src_x),
+                            0,
+                            static_cast<Uint16>(src_end - src_x),
+                            static_cast<Uint16>(marked_surface->h)
+                        };
+                        SDL_Rect dest = {
+                            static_cast<Sint16>(piece_left + src_x),
+                            static_cast<Sint16>(visual.text_y + dy),
+                            0,
+                            0
+                        };
+                        SDL_BlitSurface(marked_surface, &from, dest_surface, &dest);
+                    }
+                    SDL_FreeSurface(marked_surface);
+                }
+            }
+        }
     }
 }
 

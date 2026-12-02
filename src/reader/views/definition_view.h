@@ -31,6 +31,7 @@ class DefinitionView: public View
         uint32_t end;
     };
     std::vector<std::string> lines;
+    std::vector<bool> line_is_pos;
     std::vector<WordPos> words;
     // Flash card mode: the meaning stays hidden until A. Then A means known and Y means not yet.
     // The callback gets the answer and returns the next card, if there is one.

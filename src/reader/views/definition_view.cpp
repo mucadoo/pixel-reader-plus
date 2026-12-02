@@ -487,13 +487,16 @@ bool DefinitionView::render(SDL_Surface *dest_surface, bool force_render)
     }
     else if (on_lookup)
     {
+        const bool scrollable = rows.size() > visible_lines;
         menu_draw::draw_hint_bar(
             dest_surface,
             font,
             theme,
             line_h,
             picking ? std::vector<std::string> {"Arrows  Move", "A  Look up", "B  Back"}
-                    : std::vector<std::string> {"A  Pick a word", "B  Close"}
+                    : (scrollable
+                        ? std::vector<std::string> {"L/R  Page", "L1/R1  Section", "A  Pick", "B  Close"}
+                        : std::vector<std::string> {"A  Pick a word", "B  Close"})
         );
     }
 
@@ -617,6 +620,60 @@ void DefinitionView::on_keypress(SDLKey key)
             return;
         }
     }
+    auto max_scroll = [&]() -> uint32_t {
+        return rows.size() > visible_lines ? static_cast<uint32_t>(rows.size() - visible_lines) : 0;
+    };
+    auto jump_page = [&](int direction) {
+        const uint32_t step = visible_lines > 1 ? visible_lines - 1 : 1;
+        uint32_t target = scroll_pos;
+        if (direction < 0)
+        {
+            target = scroll_pos > step ? scroll_pos - step : 0;
+        }
+        else
+        {
+            target = std::min(max_scroll(), scroll_pos + step);
+        }
+        if (target != scroll_pos)
+        {
+            scroll_pos = target;
+            _needs_render = true;
+        }
+    };
+    auto jump_section = [&](int direction) {
+        using entry_layout::Kind;
+        auto is_section = [](Kind k) { return k == Kind::Section || k == Kind::Pos; };
+        uint32_t target = scroll_pos;
+        if (direction > 0)
+        {
+            for (uint32_t i = scroll_pos + 1; i < rows.size(); ++i)
+            {
+                if (is_section(rows[i].kind))
+                {
+                    target = std::min(i, max_scroll());
+                    break;
+                }
+            }
+        }
+        else if (scroll_pos > 0)
+        {
+            target = 0;
+            for (uint32_t i = scroll_pos; i > 0; --i)
+            {
+                if (is_section(rows[i - 1].kind))
+                {
+                    target = i - 1;
+                    break;
+                }
+            }
+        }
+        if (target != scroll_pos)
+        {
+            scroll_pos = target;
+            _needs_render = true;
+        }
+    };
+
     if (key == SW_BTN_UP)
     {
         if (scroll_pos > 0)
@@ -628,11 +685,31 @@ void DefinitionView::on_keypress(SDLKey key)
     }
     if (key == SW_BTN_DOWN)
     {
-        if (scroll_pos + visible_lines < rows.size())
+        if (scroll_pos < max_scroll())
         {
             ++scroll_pos;
             _needs_render = true;
         }
+        return;
+    }
+    if (key == SW_BTN_LEFT)
+    {
+        jump_page(-1);
+        return;
+    }
+    if (key == SW_BTN_RIGHT)
+    {
+        jump_page(1);
+        return;
+    }
+    if (key == SW_BTN_L1 || key == SW_BTN_L2)
+    {
+        jump_section(-1);
+        return;
+    }
+    if (key == SW_BTN_R1 || key == SW_BTN_R2)
+    {
+        jump_section(1);
         return;
     }
     if (key == SW_BTN_B)

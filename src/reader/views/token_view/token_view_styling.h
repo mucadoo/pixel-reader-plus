@@ -11,6 +11,15 @@
 
 struct TokenViewStylingState;
 
+// The sizes L2 and R2 can jump while reading. A positive amount is that many pages, a negative one
+// that many percent of the book.
+constexpr int PAGE_JUMP_COUNT = 8;
+inline int page_jump_amount(int index)
+{
+    static const int amounts[PAGE_JUMP_COUNT] = {5, 10, 20, 50, -1, -2, -5, -10};
+    return amounts[index < 0 ? 0 : (index >= PAGE_JUMP_COUNT ? PAGE_JUMP_COUNT - 1 : index)];
+}
+
 class TokenViewStyling
 {
     std::unique_ptr<TokenViewStylingState> state;
@@ -96,6 +105,10 @@ public:
     // Lines of the old screen kept when a scroll or page jump moves on (0 to 3)
     int get_scroll_overlap() const;
     void set_scroll_overlap(int lines);
+
+    // How far L2 and R2 jump while reading: an index into page_jump_amount (see below)
+    int get_page_jump() const;
+    void set_page_jump(int index);
 
     // Extra space between words: 0 Tight, 1 Normal, 2 Wide, 3 Wider (see layout_options.h)
     int get_word_spacing() const;

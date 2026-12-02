@@ -73,6 +73,12 @@ public:
     // Returns true when the view actually moved.
     bool align_to_page(bool chapter);
     void turn_page(int direction);
+    // Moves by a number of pages (forward when positive, back when negative), landing on the top of
+    // a page. In Scroll mode, or while the pages are not counted, it moves by that many screens.
+    // False when it is already at the first or last page.
+    bool jump_pages(int count);
+    // The pages in the book in Page mode once they are counted, otherwise 0.
+    int page_total();
     // Draw the page again on the next frame, after something else used the screen.
     void invalidate();
     // The dictionary name of the book language, which picks the hyphenation patterns.

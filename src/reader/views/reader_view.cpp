@@ -881,7 +881,7 @@ void open_pictures(ReaderViewState &state, const std::vector<std::filesystem::pa
     state.view_stack.push(menu);
 }
 
-// The shoulder pair that does not turn pages moves between chapters: back to the start of
+// The shoulder pair that does not jump pages moves between chapters: back to the start of
 // this chapter, or to the one before when already near its start, and forward to the next.
 void jump_chapter(ReaderView &reader_view, ReaderViewState &state, int direction)
 {
@@ -908,6 +908,34 @@ void jump_chapter(ReaderView &reader_view, ReaderViewState &state, int direction
         return;
     }
     reader_view.jump_to(state.reader->get_toc_item_address(static_cast<uint32_t>(target)));
+}
+
+// The shoulder pair that pages: forward or back by the Page jump size, a number of pages or a
+// percent of the book.
+void jump_pages(ReaderView &reader_view, ReaderViewState &state, int direction)
+{
+    const int amount = page_jump_amount(state.token_view_styling.get_page_jump());
+    int pages = amount;
+    if (amount < 0)
+    {
+        const int total = state.token_view->page_total();
+        if (total > 0)
+        {
+            pages = std::max(1, static_cast<int>(std::lround(total * (-amount) / 100.0)));
+        }
+        else
+        {
+            // Pages are not counted (Scroll mode, or still counting): move by percent of the book.
+            const int here = static_cast<int>(state.reader->get_global_progress_percent(get_current_address(state)));
+            const int target = std::clamp(here + direction * (-amount), 0, 100);
+            if (target != here)
+            {
+                reader_view.jump_to(state.reader->get_address_at_percent(static_cast<uint32_t>(target)));
+            }
+            return;
+        }
+    }
+    state.token_view->jump_pages(direction * pages);
 }
 
 void open_bookmarks_menu(ReaderView &reader_view, ReaderViewState &state)
@@ -3420,7 +3448,14 @@ void ReaderView::handle_keypress(SDLKey key)
             const auto pages = get_shoulder_keymap_lr(state->sys_styling.get_shoulder_keymap());
             if (key == pages.first || key == pages.second)
             {
-                state->token_view->on_keypress(key);
+                if (state->token_view->is_word_selecting())
+                {
+                    state->token_view->on_keypress(key);
+                }
+                else
+                {
+                    jump_pages(*this, *state, key == pages.first ? -1 : 1);
+                }
             }
             else if (state->search_hits && !state->search_hits->empty())
             {

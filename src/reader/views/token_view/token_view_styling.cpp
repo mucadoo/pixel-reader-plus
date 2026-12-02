@@ -28,6 +28,7 @@ struct TokenViewStylingState
     int bar_position = 0; // 0 under the text, 1 above it
     bool bar_rule = false; // a thin line between the bar and the text
     int scroll_overlap = 0;
+    int page_jump = 1;
     int margin_right = 0;
     int margin_top = 0;
     int margin_bottom = 0;
@@ -352,6 +353,21 @@ void TokenViewStyling::set_scroll_overlap(int lines)
     if (state->scroll_overlap != lines)
     {
         state->scroll_overlap = lines;
+        notify_subscribers();
+    }
+}
+
+int TokenViewStyling::get_page_jump() const
+{
+    return state->page_jump;
+}
+
+void TokenViewStyling::set_page_jump(int index)
+{
+    index = std::clamp(index, 0, PAGE_JUMP_COUNT - 1);
+    if (state->page_jump != index)
+    {
+        state->page_jump = index;
         notify_subscribers();
     }
 }

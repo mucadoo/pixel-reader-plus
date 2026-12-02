@@ -33,8 +33,8 @@ const std::vector<Section> &sections()
         {"Reading", {
             {"Up / Down", "Scroll a line in Scroll mode. Hold to keep going. In Page mode they turn a page."},
             {"Left / Right", "Turn a screen in Scroll mode, or a page in Page mode."},
-            {"L1 / R1", "Turn a page, like Left and Right."},
-            {"L2 / R2", "Go to the previous or next chapter. While a search is open they step between the matches."},
+            {"L2 / R2", "Jump back or forward several pages (the Page jump setting)."},
+            {"L1 / R1", "Go to the previous or next chapter. While a search is open they step between the matches."},
             {"A", "Show or hide the progress line."},
             {"Start", "Add a bookmark on this page, or remove the one that is there."},
             {"Y", "Select a word near the middle of the page."},
@@ -55,7 +55,7 @@ const std::vector<Section> &sections()
         {"Book menu", {
             {"A / B", "A opens a group, B goes back. Press Select again to close the menu."},
             {"Go to", "Chapters (Y finds one by letters), Go to %, Go to page, Book map, Skim the book and Jump back."},
-            {"Search", "Search in book. After you pick a result the words stay marked: L2 and R2 step between matches, and Clear search ends it."},
+            {"Search", "Search in book. After you pick a result the words stay marked: L1 and R1 step between matches, and Clear search ends it."},
             {"Marks", "Bookmarks (A goes, X deletes, Y renames), Highlights (Y adds a note, Start shows one kind), Next and Previous mark, export and import, Highlight tools and Undo delete."},
             {"Words", "Look up a word, Look up in..., Browse the dictionary, the Word list (A shows, X deletes), Words of this book and flash card review."},
             {"Pictures", "View picture opens one full screen: A zooms, Y fits, the D-pad moves, B closes. The gallery shows every picture of the book."},
@@ -66,7 +66,7 @@ const std::vector<Section> &sections()
         {"Book list", {
             {"Up / Down", "Move one row."},
             {"Left / Right", "Move half a screen. In the cover grid they move one cover."},
-            {"L1 / R1", "Move a screen. L2 and R2 jump to the next or previous first letter."},
+            {"L2 / R2", "Move a screen. L1 and R1 jump to the next or previous first letter."},
             {"A", "Open the book or folder."},
             {"B", "Go up one folder."},
             {"X", "Open the settings."},

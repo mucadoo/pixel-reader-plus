@@ -6,7 +6,8 @@ These are the printed buttons on the Flip.
 | --- | --- |
 | D-pad up / down | Previous or next line. Hold to keep moving. |
 | D-pad left / right | Previous or next page. |
-| L1 / R1 | Previous or next page. The other shoulder pair (L2 / R2) jumps to the previous or next chapter: the first press goes to the start of the current chapter, and a second one, or one within the first 3% of a chapter, to the one before. |
+| L2 / R2 | Jump back or forward by the **Page jump** size (5, 10, 20 or 50 pages, or 1, 2, 5 or 10% of the book; 10 pages to start). In Scroll mode a page is a screen. While a word is selected they turn one page. |
+| L1 / R1 | Previous or next chapter: the first press goes to the start of the current chapter, and a second one, or one within the first 3% of a chapter, to the one before. While a search is open they step between its matches. |
 | A | Show or hide the progress line. |
 | B | Close the book and return to the file list. |
 | X | Settings. |

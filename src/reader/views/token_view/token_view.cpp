@@ -2125,6 +2125,41 @@ void TokenView::turn_page(int direction)
     }
 }
 
+bool TokenView::jump_pages(int count)
+{
+    state->land_on_last_page = false;
+    const int size = std::max(1, state->num_text_display_lines());
+    if (state->token_view_styling.get_reading_mode() != ReadingMode::Page || !page_index_ready(false))
+    {
+        scroll(count * size);
+        return true;
+    }
+    const int pages = state->page_index.page_count(size);
+    if (pages <= 0)
+    {
+        scroll(count * size);
+        return true;
+    }
+    const int line = state->page_index.line_for_navigation(absolute_line(*state), size);
+    const int page = std::clamp(state->page_index.page_of_line(line, size) + count, 0, pages - 1);
+    const int target = state->page_index.first_line_of_page(page, size);
+    if (target == line)
+    {
+        return false;
+    }
+    scroll(target - line);
+    return true;
+}
+
+int TokenView::page_total()
+{
+    if (state->token_view_styling.get_reading_mode() != ReadingMode::Page || !page_index_ready(false))
+    {
+        return 0;
+    }
+    return std::max(0, state->page_index.page_count(std::max(1, state->num_text_display_lines())));
+}
+
 bool TokenView::go_to_page(bool chapter, uint32_t page)
 {
     if (!page_index_ready(chapter))

@@ -56,7 +56,8 @@ class SettingsView: public View
     static constexpr uint32_t ROW_DICTIONARY_ORDER = 47;
     static constexpr uint32_t ROW_BAR_POSITION = 48;
     static constexpr uint32_t ROW_BAR_RULE = 49;
-    static constexpr int ROW_COUNT = 50;
+    static constexpr uint32_t ROW_PAGE_JUMP = 50;
+    static constexpr int ROW_COUNT = 51;
 
     bool _is_done = false;
     bool needs_render = true;

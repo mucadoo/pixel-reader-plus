@@ -536,6 +536,10 @@ int main(int argc, char **argv)
     token_view_styling.set_bar_position(settings_get_small_int(state_store, "bar_position").value_or(0));
     token_view_styling.set_bar_rule(settings_get_small_int(state_store, "bar_rule").value_or(0) != 0);
     token_view_styling.set_scroll_overlap(settings_get_small_int(state_store, "scroll_overlap").value_or(0));
+    if (const auto saved_jump = state_store.get_setting("page_jump"))
+    {
+        token_view_styling.set_page_jump(std::atoi(saved_jump->c_str()));
+    }
     kosync::set_config_path(std::filesystem::path(config[CONFIG_KEY_STORE_PATH]) / "sync");
     token_view_styling.set_margin_right(settings_get_small_int(state_store, "margin_right").value_or(token_view_styling.get_margin_level()));
     token_view_styling.set_margin_top(settings_get_small_int(state_store, "margin_top").value_or(0));
@@ -594,6 +598,7 @@ int main(int argc, char **argv)
         settings_set_picture_mode(state_store, token_view_styling.get_picture_mode());
         settings_set_thin_bar(state_store, token_view_styling.get_thin_bar());
         settings_set_small_int(state_store, "scroll_overlap", token_view_styling.get_scroll_overlap());
+        state_store.set_setting("page_jump", std::to_string(token_view_styling.get_page_jump()));
         settings_set_small_int(state_store, "ruler", token_view_styling.get_ruler());
         settings_set_small_int(state_store, "letter_spacing", token_view_styling.get_letter_spacing());
         settings_set_small_int(state_store, "grid_size", token_view_styling.get_grid_size());

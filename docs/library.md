@@ -42,7 +42,8 @@ A book you have opened has a progress bar along the bottom of its cover. In ever
 | --- | --- |
 | D-pad up / down | List: move one row. Grid: move one row of covers. Hold to keep moving. |
 | D-pad left / right | List: move half a screen. Grid: move one cover. |
-| L1 / R1 | Move half a screen in the list, or a full screen of covers in the grid. |
+| L2 / R2 | Move half a screen in the list, or a full screen of covers in the grid. |
+| L1 / R1 | Jump to the next or previous first letter in the list. |
 | A | Open the book or folder. |
 | Y | The options of the selected entry: properties, favorite, finished, hide finished, **Show** (switches which books the folder lists: all, not opened, in progress, favorites, finished), search, rename, delete. |
 | Select | Switch between the list and the grid. |

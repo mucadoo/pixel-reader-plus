@@ -6,7 +6,7 @@
 2. Put these in one folder on the device, for example `App/PixelReader`:
    - `reader`
    - `resources/fonts`
-   - `resources/dictionary`: one folder for each language (`english`, `french`, `portuguese`, `spanish`, `italian`, `german` and `russian`), each holding the StarDict files of that dictionary (see [Dictionaries](#dictionaries)), and the Wiktionary notice (`LICENSE-wiktionary.txt`)
+   - `resources/dictionary`: one folder for each language (`english`, `french`, `portuguese`, `spanish` and `italian`), each holding the StarDict files of that dictionary (see [Dictionaries](#dictionaries)), and the Wiktionary notice (`LICENSE-wiktionary.txt`)
    - `resources/hyphenation`: `english.txt`, `french.txt` and `portuguese.txt`, with their notice
 3. Start `reader` from the launcher of the device. It looks for `resources` in the folder it was started from, and in the folder of the program when it is not there. Settings and the reading store are kept in that folder as well.
 4. Copy books to the card and open them from the list (see [Put a book on the card](../README.md#put-a-book-on-the-card)).
@@ -24,8 +24,6 @@ The reader reads only StarDict dictionaries (the format KOReader uses). They are
 | Portuguese | `pt-en.tar.zst` | `portuguese` |
 | Spanish | `es-en.tar.zst` | `spanish` |
 | Italian | `it-en.tar.zst` | `italian` |
-| German | `de-en.tar.zst` | `german` |
-| Russian | `ru-en.tar.zst` | `russian` |
 
 The archive for `fr-en` extracts to a folder `fr-en` with `fr-en.ifo`, `fr-en.idx`, `fr-en.dict.dz` and `fr-en.syn`. Keep those four files (the `.css` and `res` folder are not needed) in `resources/dictionary/french`. The other languages work the same way. The `X-en` dictionaries give English meanings for the foreign word. A language with no folder uses the English dictionary, and the book menu lists only the folders on the card.
 

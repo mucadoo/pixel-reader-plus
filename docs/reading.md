@@ -38,9 +38,9 @@ Press **Y** on a page. A cursor sits on a word near the middle of the page (in P
 
 **Look up** opens the definition full screen. Up and down scroll a long definition, A picks a word inside the entry, and B closes it.
 
-The dictionary follows the language the book declares (`dc:language`): `en`, `fr`, `pt`, `es`, `it`, `de` or `ru`, with any region such as `pt-BR`. A book in another language, a `.txt` file, or a language whose dictionary file is not on the card uses the English one.
+The dictionary follows the language the book declares (`dc:language`): `en`, `fr`, `pt`, `es` or `it`, with any region such as `pt-BR`. A book in another language, a `.txt` file, or a language whose dictionary file is not on the card uses the English one.
 
-- **English** is the English Wiktionary with English definitions. **French**, **Portuguese**, **Spanish**, **Italian**, **German** and **Russian** are the English Wiktionary's dictionaries of each language into English, so the meanings are in English. All of them come as StarDict files (see [Dictionaries](install.md#dictionaries)), and they list inflected forms such as plurals and conjugations, which point to the word they come from. Spanish, Italian, German and Russian have no hyphenation patterns, so a book in one of them is not hyphenated.
+- **English** is the English Wiktionary with English definitions. **French**, **Portuguese**, **Spanish** and **Italian** are the English Wiktionary's dictionaries of each language into English, so the meanings are in English. All of them come as StarDict files (see [Dictionaries](install.md#dictionaries)), and they list inflected forms such as plurals and conjugations, which point to the word they come from. Spanish, Italian, German and Russian have no hyphenation patterns, so a book in one of them is not hyphenated.
 
 Lookup tries the word, then the word without `'s`, then the word without a trailing `s`, then the part after an apostrophe (`l'homme` becomes `homme`). Accented letters are kept, and a capital accented letter matches its lowercase form. If the dictionary file is missing, Look up says there is no entry. A dictionary is read from the card the first time you look something up in it, and a **Loading dictionary** screen with a bar shows that, so the screen never just freezes.
 

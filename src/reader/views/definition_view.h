@@ -2,6 +2,7 @@
 #define DEFINITION_VIEW_H_
 
 #include "reader/view.h"
+#include "reader/views/entry_layout.h"
 
 #include <functional>
 #include <optional>
@@ -30,8 +31,17 @@ class DefinitionView: public View
         uint32_t begin; // bytes within the line
         uint32_t end;
     };
-    std::vector<std::string> lines;
-    std::vector<bool> line_is_pos;
+    // One screen row of the entry. A meaning that does not fit in one row goes on in the rows after it,
+    // indented to line up with its text.
+    struct Row
+    {
+        std::string text;
+        entry_layout::Kind kind;
+        uint32_t dim_end; // bytes at the start drawn in the small-print colour (a number and a tag)
+        int indent;       // pixels
+    };
+    std::vector<Row> rows;
+    bool layout_ready = false;
     std::vector<WordPos> words;
     // Flash card mode: the meaning stays hidden until A. Then A means known and Y means not yet.
     // The callback gets the answer and returns the next card, if there is one.
@@ -44,6 +54,7 @@ class DefinitionView: public View
     uint32_t visible_lines = 1;
 
     void build_layout();
+    void invalidate_layout() { layout_ready = false; }
     int word_x(uint32_t index) const;
     void move_pick(SDLKey key);
 
@@ -56,6 +67,7 @@ public:
         card_body = std::move(meaning);
         card_next = std::move(next);
         body.clear();
+        invalidate_layout();
     }
     void set_lookup(std::function<void(const std::string &)> callback) { on_lookup = std::move(callback); }
     virtual ~DefinitionView();

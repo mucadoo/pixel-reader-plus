@@ -21,6 +21,7 @@ DefinitionView::DefinitionView(std::string title, std::string body, SystemStylin
     , styling(styling)
     , styling_sub_id(styling.subscribe_to_changes([this](SystemStyling::ChangeId) {
           _needs_render = true;
+          invalidate_layout();
       }))
 {
 }
@@ -117,104 +118,43 @@ std::vector<std::string> wrap_body(TTF_Font *font, const std::string &text, int 
     return lines;
 }
 
-std::string expand_pos_tag(const std::string &tag)
+std::string upper_ascii(std::string text)
 {
-    if (tag == "n.") return "noun";
-    if (tag == "v.") return "verb";
-    if (tag == "adj.") return "adjective";
-    if (tag == "adv.") return "adverb";
-    if (tag == "prep.") return "preposition";
-    if (tag == "conj.") return "conjunction";
-    if (tag == "pron.") return "pronoun";
-    if (tag == "art.") return "article";
-    if (tag == "interj.") return "interjection";
-    if (tag == "det.") return "determiner";
-    if (tag == "num.") return "numeral";
-    if (tag == "part.") return "particle";
-    if (tag == "contr.") return "contraction";
-    if (tag == "pref.") return "prefix";
-    if (tag == "suff.") return "suffix";
-    if (tag == "name") return "proper noun";
-    if (tag == "phrase") return "phrase";
-    if (tag == "prov.") return "proverb";
-    return std::string();
+    for (char &c : text)
+    {
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    return text;
 }
 
-// Splits a dictionary gloss like "(n.) foo.; (v.) bar." into separate paragraphs with a
-// part-of-speech header line above each meaning. Lines prefixed with "\x01" mark POS headers.
-std::string format_definition_body(const std::string &raw)
+// A punctuation mark, or a dash or quote, that is not part of the word next to it.
+bool is_trim_punct(const std::string &s, size_t at, size_t next)
 {
-    std::string out;
-    size_t pos = 0;
-    while (pos < raw.size())
+    const size_t len = next - at;
+    if (len == 1)
     {
-        size_t nl = raw.find('\n', pos);
-        const std::string para = nl == std::string::npos ? raw.substr(pos) : raw.substr(pos, nl - pos);
-        pos = nl == std::string::npos ? raw.size() : nl + 1;
-
-        if (!out.empty())
-        {
-            out += '\n';
-        }
-
-        // Split this paragraph on "; (" whenever a known POS tag follows.
-        size_t seg_start = 0;
-        bool first_seg = true;
-        while (seg_start < para.size())
-        {
-            size_t next_seg = std::string::npos;
-            size_t scan = seg_start;
-            while (scan < para.size())
-            {
-                size_t semi = para.find("; (", scan);
-                if (semi == std::string::npos)
-                {
-                    break;
-                }
-                size_t close = para.find(") ", semi + 3);
-                if (close != std::string::npos && close - (semi + 3) <= 12)
-                {
-                    const std::string tag = para.substr(semi + 3, close - (semi + 3));
-                    if (!expand_pos_tag(tag).empty())
-                    {
-                        next_seg = semi;
-                        break;
-                    }
-                }
-                scan = semi + 3;
-            }
-
-            std::string seg = next_seg == std::string::npos
-                ? para.substr(seg_start)
-                : para.substr(seg_start, next_seg - seg_start);
-            seg_start = next_seg == std::string::npos ? para.size() : next_seg + 2;
-
-            if (!first_seg)
-            {
-                out += "\n\n";
-            }
-            first_seg = false;
-
-            if (!seg.empty() && seg[0] == '(')
-            {
-                size_t close = seg.find(") ");
-                if (close != std::string::npos && close - 1 <= 12)
-                {
-                    const std::string label = expand_pos_tag(seg.substr(1, close - 1));
-                    if (!label.empty())
-                    {
-                        out += '\x01';
-                        out += label;
-                        out += '\n';
-                        out += seg.substr(close + 2);
-                        continue;
-                    }
-                }
-            }
-            out += seg;
-        }
+        unsigned char c = static_cast<unsigned char>(s[at]);
+        return c < 0x80 && !std::isalnum(c);
     }
-    return out;
+    uint32_t cp = 0;
+    const unsigned char b0 = static_cast<unsigned char>(s[at]);
+    if (len == 2)
+    {
+        cp = ((b0 & 0x1Fu) << 6) | (static_cast<unsigned char>(s[at + 1]) & 0x3Fu);
+    }
+    else if (len == 3)
+    {
+        cp = ((b0 & 0x0Fu) << 12) | ((static_cast<unsigned char>(s[at + 1]) & 0x3Fu) << 6)
+            | (static_cast<unsigned char>(s[at + 2]) & 0x3Fu);
+    }
+    return cp == 0x00AB || cp == 0x00BB || (cp >= 0x2000 && cp <= 0x206F);
+}
+
+// Blocks that a word can be picked in: the headword, meanings, small print that names words, plain text.
+bool is_pickable(entry_layout::Kind kind)
+{
+    using entry_layout::Kind;
+    return kind == Kind::Headword || kind == Kind::Sense || kind == Kind::Detail || kind == Kind::Plain;
 }
 
 } // namespace
@@ -222,46 +162,60 @@ std::string format_definition_body(const std::string &raw)
 void DefinitionView::build_layout()
 {
     TTF_Font *font = cached_load_font(font_name, styling.get_font_size());
-    const std::string formatted = format_definition_body(body);
-    lines = wrap_body(font, formatted, SCREEN_WIDTH - 24);
-    line_is_pos.assign(lines.size(), false);
-    for (size_t i = 0; i < lines.size(); ++i)
-    {
-        if (!lines[i].empty() && lines[i][0] == '\x01')
+    const int full_width = SCREEN_WIDTH - 24;
+    auto width_of = [font](const std::string &text) {
+        int w = 0;
+        int h = 0;
+        if (!text.empty())
         {
-            lines[i].erase(0, 1);
-            line_is_pos[i] = true;
+            TTF_SizeUTF8(font, text.c_str(), &w, &h);
+        }
+        return w;
+    };
+
+    rows.clear();
+    using entry_layout::Kind;
+    for (const entry_layout::Block &block : entry_layout::parse(body))
+    {
+        if (block.kind == Kind::Blank)
+        {
+            rows.push_back(Row {std::string(), Kind::Blank, 0, 0});
+            continue;
+        }
+        std::string text = block.text;
+        if (block.kind == Kind::Pos || block.kind == Kind::Subhead || block.kind == Kind::Section)
+        {
+            text = upper_ascii(text);
+        }
+        // A meaning's later rows line up after its number.
+        const int hang = block.kind == Kind::Sense ? width_of(text.substr(0, block.number_end)) : 0;
+        const std::vector<std::string> wrapped = wrap_body(font, text, full_width - hang);
+        for (size_t i = 0; i < wrapped.size(); ++i)
+        {
+            Row row {wrapped[i], block.kind, 0, 0};
+            if (i == 0)
+            {
+                row.dim_end = block.kind == Kind::Sense ? static_cast<uint32_t>(std::min(block.dim_end, row.text.size())) : 0;
+            }
+            else
+            {
+                row.indent = hang;
+            }
+            rows.push_back(std::move(row));
         }
     }
+    layout_ready = true;
+
     words.clear();
-    auto is_trim_punct = [](const std::string &s, size_t at, size_t next) {
-        const size_t len = next - at;
-        if (len == 1)
-        {
-            unsigned char c = static_cast<unsigned char>(s[at]);
-            return c < 0x80 && !std::isalnum(c);
-        }
-        uint32_t cp = 0;
-        const unsigned char b0 = static_cast<unsigned char>(s[at]);
-        if (len == 2)
-        {
-            cp = ((b0 & 0x1Fu) << 6) | (static_cast<unsigned char>(s[at + 1]) & 0x3Fu);
-        }
-        else if (len == 3)
-        {
-            cp = ((b0 & 0x0Fu) << 12) | ((static_cast<unsigned char>(s[at + 1]) & 0x3Fu) << 6)
-                | (static_cast<unsigned char>(s[at + 2]) & 0x3Fu);
-        }
-        return cp == 0x00AB || cp == 0x00BB || (cp >= 0x2000 && cp <= 0x206F);
-    };
-    for (uint32_t i = 0; i < lines.size(); ++i)
+    for (uint32_t i = 0; i < rows.size(); ++i)
     {
-        if (line_is_pos[i])
+        const Row &row = rows[i];
+        if (!is_pickable(row.kind))
         {
             continue;
         }
-        const std::string &line = lines[i];
-        uint32_t at = 0;
+        const std::string &line = row.text;
+        uint32_t at = row.dim_end;
         while (at < line.size())
         {
             while (at < line.size() && line[at] == ' ')
@@ -318,14 +272,15 @@ int DefinitionView::word_x(uint32_t index) const
     }
     TTF_Font *font = cached_load_font(font_name, styling.get_font_size());
     const WordPos &word = words[index];
-    const std::string before = lines[word.line].substr(0, word.begin);
+    const Row &row = rows[word.line];
+    const std::string before = row.text.substr(0, word.begin);
     int w = 0;
     int h = 0;
     if (!before.empty())
     {
         TTF_SizeUTF8(font, before.c_str(), &w, &h);
     }
-    return w;
+    return row.indent + w;
 }
 
 void DefinitionView::move_pick(SDLKey key)
@@ -401,20 +356,32 @@ bool DefinitionView::render(SDL_Surface *dest_surface, bool force_render)
     int line_h = detect_line_height(font) + 4;
     int y = pad;
 
-    auto blit_line = [&](const std::string &text, SDL_Color color) {
-        if (text.empty() || y > SCREEN_HEIGHT - pad)
+    // Draws text at a position, in a colour.
+    auto draw_text = [&](const std::string &text, int x, int at_y, SDL_Color color) {
+        if (text.empty())
         {
-            y += line_h;
             return;
         }
         SDL_Surface *surface = TTF_RenderUTF8_Shaded(font, text.c_str(), color, theme.background);
         if (surface)
         {
-            SDL_Rect dest = {static_cast<Sint16>(pad), static_cast<Sint16>(y), 0, 0};
+            SDL_Rect dest = {static_cast<Sint16>(x), static_cast<Sint16>(at_y), 0, 0};
             SDL_BlitSurface(surface, nullptr, dest_surface, &dest);
             SDL_FreeSurface(surface);
         }
-        y += line_h;
+    };
+    auto text_width = [&](const std::string &text) {
+        int w = 0;
+        int h = 0;
+        if (!text.empty())
+        {
+            TTF_SizeUTF8(font, text.c_str(), &w, &h);
+        }
+        return w;
+    };
+    auto fill_rect = [&](int x, int at_y, int w, int h, SDL_Color color) {
+        SDL_Rect rect = {static_cast<Sint16>(x), static_cast<Sint16>(at_y), static_cast<Uint16>(std::max(0, w)), static_cast<Uint16>(std::max(0, h))};
+        SDL_FillRect(dest_surface, &rect, SDL_MapRGB(dest_surface->format, color.r, color.g, color.b));
     };
 
     TTF_Font *title_font = cached_load_font(font_name, styling.get_font_size() + 4);
@@ -425,49 +392,75 @@ bool DefinitionView::render(SDL_Surface *dest_surface, bool force_render)
     const int title_h = detect_line_height(title_font) + 4;
     if (!title.empty())
     {
-        if (SDL_Surface *surface = TTF_RenderUTF8_Shaded(title_font, title.c_str(), theme.main_text, theme.background))
-        {
-            SDL_Rect dest = {static_cast<Sint16>(pad), static_cast<Sint16>(y), 0, 0};
-            SDL_BlitSurface(surface, nullptr, dest_surface, &dest);
-            SDL_FreeSurface(surface);
-        }
+        draw_text(title, pad, y, theme.main_text);
     }
     y += title_h + 4;
-    SDL_Rect rule = {
-        static_cast<Sint16>(pad),
-        static_cast<Sint16>(y),
-        static_cast<Uint16>(SCREEN_WIDTH - pad * 2),
-        1
-    };
-    SDL_FillRect(
-        dest_surface,
-        &rule,
-        SDL_MapRGB(dest_surface->format, theme.secondary_text.r, theme.secondary_text.g, theme.secondary_text.b)
-    );
+    fill_rect(pad, y, SCREEN_WIDTH - pad * 2, 1, theme.secondary_text);
     y += line_h / 2;
 
-    build_layout();
+    if (!layout_ready)
+    {
+        build_layout();
+    }
     const int bottom_reserved = on_lookup || card_next ? line_h : 0;
     visible_lines = static_cast<uint32_t>(std::max(1, (SCREEN_HEIGHT - y - pad - bottom_reserved) / line_h));
-    if (scroll_pos > lines.size())
+    if (scroll_pos > rows.size())
     {
         scroll_pos = 0;
     }
-    if (scroll_pos + visible_lines > lines.size() && lines.size() > visible_lines)
+    if (scroll_pos + visible_lines > rows.size() && rows.size() > visible_lines)
     {
-        scroll_pos = static_cast<uint32_t>(lines.size() - visible_lines);
+        scroll_pos = static_cast<uint32_t>(rows.size() - visible_lines);
     }
     const int first_y = y;
-    for (uint32_t i = scroll_pos; i < lines.size() && i < scroll_pos + visible_lines; ++i)
+    for (uint32_t i = scroll_pos; i < rows.size() && i < scroll_pos + visible_lines; ++i)
     {
-        const bool is_pos = i < line_is_pos.size() && line_is_pos[i];
-        blit_line(lines[i], is_pos ? theme.secondary_text : theme.main_text);
+        const Row &row = rows[i];
+        const int row_y = first_y + static_cast<int>(i - scroll_pos) * line_h;
+        const int x = pad + row.indent;
+        using entry_layout::Kind;
+        switch (row.kind)
+        {
+        case Kind::Blank:
+            break;
+        case Kind::Section:
+            // A dictionary's name is a bar in reverse colours, so the entries of several dictionaries are easy to tell apart.
+            fill_rect(pad, row_y, SCREEN_WIDTH - pad * 2, line_h - 2, theme.highlight_background);
+            draw_text(row.text, pad + 4, row_y + 1, theme.highlight_text);
+            break;
+        case Kind::Pos:
+            draw_text(row.text, x, row_y, theme.main_text);
+            fill_rect(pad, row_y + line_h - 3, SCREEN_WIDTH - pad * 2, 1, theme.secondary_text);
+            break;
+        case Kind::Sense:
+            if (row.dim_end > 0 && row.dim_end <= row.text.size())
+            {
+                const std::string small = row.text.substr(0, row.dim_end);
+                draw_text(small, x, row_y, theme.secondary_text);
+                draw_text(row.text.substr(row.dim_end), x + text_width(small), row_y, theme.main_text);
+            }
+            else
+            {
+                draw_text(row.text, x, row_y, theme.main_text);
+            }
+            break;
+        case Kind::Headword:
+        case Kind::Plain:
+            draw_text(row.text, x, row_y, theme.main_text);
+            break;
+        case Kind::Detail:
+        case Kind::Pron:
+        case Kind::Subhead:
+        case Kind::Note:
+            draw_text(row.text, x, row_y, theme.secondary_text);
+            break;
+        }
     }
 
     if (picking && picked < words.size() && words[picked].line >= scroll_pos && words[picked].line < scroll_pos + visible_lines)
     {
         const WordPos &word = words[picked];
-        const std::string text = lines[word.line].substr(word.begin, word.end - word.begin);
+        const std::string text = rows[word.line].text.substr(word.begin, word.end - word.begin);
         SDL_Surface *surface = TTF_RenderUTF8_Shaded(font, text.c_str(), theme.highlight_text, theme.highlight_background);
         if (surface)
         {
@@ -530,7 +523,7 @@ void DefinitionView::on_keypress(SDLKey key)
         {
             revealed = true;
             body = card_body;
-            lines.clear();
+            invalidate_layout();
             scroll_pos = 0;
             _needs_render = true;
         }
@@ -543,7 +536,7 @@ void DefinitionView::on_keypress(SDLKey key)
                 card_body = next->second;
                 body.clear();
                 revealed = false;
-                lines.clear();
+                invalidate_layout();
                 scroll_pos = 0;
                 _needs_render = true;
             }
@@ -559,7 +552,7 @@ void DefinitionView::on_keypress(SDLKey key)
         }
         else if (revealed && key == SW_BTN_DOWN)
         {
-            if (scroll_pos + visible_lines < lines.size())
+            if (scroll_pos + visible_lines < rows.size())
             {
                 ++scroll_pos;
                 _needs_render = true;
@@ -569,7 +562,7 @@ void DefinitionView::on_keypress(SDLKey key)
     }
     if (on_lookup)
     {
-        if (lines.empty())
+        if (!layout_ready)
         {
             build_layout();
         }
@@ -584,7 +577,7 @@ void DefinitionView::on_keypress(SDLKey key)
                 if (picked < words.size())
                 {
                     const WordPos &word = words[picked];
-                    std::string text = lines[word.line].substr(word.begin, word.end - word.begin);
+                    std::string text = rows[word.line].text.substr(word.begin, word.end - word.begin);
                     // Marks around the word are not part of it.
                     auto is_mark = [](unsigned char c) { return c < 0x80 && !std::isalnum(c); };
                     while (!text.empty() && is_mark(static_cast<unsigned char>(text.back())) && text.back() != '\'')
@@ -635,7 +628,7 @@ void DefinitionView::on_keypress(SDLKey key)
     }
     if (key == SW_BTN_DOWN)
     {
-        if (scroll_pos + visible_lines < lines.size())
+        if (scroll_pos + visible_lines < rows.size())
         {
             ++scroll_pos;
             _needs_render = true;

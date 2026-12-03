@@ -130,11 +130,19 @@ std::string strip_markup(const std::string &markup)
                 i = after == std::string::npos ? markup.size() : after;
                 continue;
             }
-            if (name == "br" || name == "p" || name == "div" || name == "li" || name == "tr" || name == "k" || name == "def" || name == "ex")
+            const bool is_closing = !tag.empty() && tag[0] == '/';
+            if (name == "br" || name == "p" || name == "div" || name == "li" || name == "dd" || name == "tr" || name == "k" || name == "def" || name == "ex")
             {
-                if (!out.empty() && out.back() != '\n')
+                if (!out.empty() && out.back() != '\n' && out.back() != '\x02')
                 {
                     out.push_back('\n');
+                }
+            }
+            if (!is_closing && (name == "dd" || name == "ex" || (name == "div" && tag.find("usage-example") != std::string::npos)))
+            {
+                if (out.empty() || out.back() == '\n')
+                {
+                    out.push_back('\x02');
                 }
             }
             i = close;

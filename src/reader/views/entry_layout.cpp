@@ -166,6 +166,17 @@ std::vector<Block> parse(const std::string &raw, bool compact)
             continue;
         }
 
+        // Usage examples are marked with \x02 by strip_markup().
+        if (line.front() == '\x02')
+        {
+            const std::string ex = trim(line.substr(1));
+            if (!ex.empty())
+            {
+                add(Kind::Example, ex);
+            }
+            continue;
+        }
+
         // "[English]": a dictionary's name in front of its entry.
         if (line.size() > 2 && line.front() == '[' && line.back() == ']' && line.find(']') == line.size() - 1)
         {
@@ -310,7 +321,7 @@ std::vector<Block> parse(const std::string &raw, bool compact)
             i = j;
             continue;
         }
-        if (compact && out[i].kind == Kind::Detail)
+        if (compact && (out[i].kind == Kind::Detail || out[i].kind == Kind::Example))
         {
             ++i;
             continue;

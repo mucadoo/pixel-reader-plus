@@ -154,7 +154,7 @@ bool is_trim_punct(const std::string &s, size_t at, size_t next)
 bool is_pickable(entry_layout::Kind kind)
 {
     using entry_layout::Kind;
-    return kind == Kind::Headword || kind == Kind::Sense || kind == Kind::Detail || kind == Kind::Plain;
+    return kind == Kind::Headword || kind == Kind::Sense || kind == Kind::Example || kind == Kind::Detail || kind == Kind::Plain;
 }
 
 } // namespace
@@ -187,19 +187,16 @@ void DefinitionView::build_layout()
         {
             text = upper_ascii(text);
         }
-        // A meaning's later rows line up after its number.
-        const int hang = block.kind == Kind::Sense ? width_of(text.substr(0, block.number_end)) : 0;
+        // A meaning's later rows line up after its number; an example is indented under the meaning.
+        const int base_indent = block.kind == Kind::Example ? 18 : 0;
+        const int hang = block.kind == Kind::Sense ? width_of(text.substr(0, block.number_end)) : base_indent;
         const std::vector<std::string> wrapped = wrap_body(font, text, full_width - hang);
         for (size_t i = 0; i < wrapped.size(); ++i)
         {
-            Row row {wrapped[i], block.kind, 0, 0};
+            Row row {wrapped[i], block.kind, 0, i == 0 ? base_indent : hang};
             if (i == 0)
             {
                 row.dim_end = block.kind == Kind::Sense ? static_cast<uint32_t>(std::min(block.dim_end, row.text.size())) : 0;
-            }
-            else
-            {
-                row.indent = hang;
             }
             rows.push_back(std::move(row));
         }
@@ -448,6 +445,7 @@ bool DefinitionView::render(SDL_Surface *dest_surface, bool force_render)
         case Kind::Plain:
             draw_text(row.text, x, row_y, theme.main_text);
             break;
+        case Kind::Example:
         case Kind::Detail:
         case Kind::Pron:
         case Kind::Subhead:

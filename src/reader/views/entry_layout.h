@@ -19,6 +19,7 @@ enum class Kind
     Pos,      // a part of speech heading such as "Noun"
     Headword, // the word with its forms, such as "livre m (plural livres)"
     Sense,    // a numbered meaning
+    Example,  // a usage example under a meaning
     Detail,   // etymology, synonyms and other small print under a part of speech
     Pron,     // pronunciations and regional labels such as "(UK)"
     Subhead,  // a heading such as "Synonyms" or "Etymology 1"

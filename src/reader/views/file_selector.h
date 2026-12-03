@@ -62,6 +62,7 @@ public:
     void set_grid_view(bool grid);
     bool grid_view() const;
     void set_on_view_mode_change(std::function<void(bool grid)> callback);
+    void focus_file(const std::filesystem::path &file);
 };
 
 #endif

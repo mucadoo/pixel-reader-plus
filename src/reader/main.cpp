@@ -283,7 +283,9 @@ void initialize_views(
         }
         else if (state_store.get_current_book_path())
         {
-            load_book(state_store.get_current_book_path().value());
+            const std::filesystem::path book = state_store.get_current_book_path().value();
+            fs->focus_file(book);
+            load_book(book);
         }
         else if (token_view_styling.get_startup() == 1)
         {
@@ -294,6 +296,7 @@ void initialize_views(
                 std::error_code ec;
                 if (!(log && log->finished()) && std::filesystem::exists(*recent, ec))
                 {
+                    fs->focus_file(*recent);
                     load_book(*recent);
                 }
             }

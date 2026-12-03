@@ -601,63 +601,6 @@ void refresh_path_entries(FSState *s)
         s->path_entries.push_back({book.string(), false, ec ? 0ull : static_cast<unsigned long long>(size)});
         ++s->pinned_count;
     };
-    if (const auto recent = library_log().most_recent())
-    {
-        const LibraryLog::Entry *log = library_log().get(*recent);
-        if (!(s->hide_finished && log && log->finished()))
-        {
-            pin(*recent, "Continue: ");
-            if (s->pinned_prefix.count(recent->string()))
-            {
-                s->continue_name = recent->string();
-            }
-        }
-    }
-    if (const auto recent = library_log().most_recent())
-    {
-        const LibraryLog::Entry *log = library_log().get(*recent);
-        if (log && log->finished() && s->info && std::filesystem::exists(*recent))
-        {
-            // The next volume of the series the finished book belongs to.
-            if (s->series_next_for != recent->string())
-            {
-                s->series_next_for = recent->string();
-                s->series_next.clear();
-                if (auto next = next_book::find_next(*recent, next_book::shared_cache(), true))
-                {
-                    s->series_next = next->path.string();
-                }
-            }
-            if (!s->series_next.empty() && !(s->hide_finished && library_log().get(s->series_next) && library_log().get(s->series_next)->finished()))
-            {
-                pin(s->series_next, "Next in series: ");
-            }
-        }
-    }
-    if (s->path == s->top_folder)
-    {
-        // Two more books you are in the middle of, below the one read last.
-        int more = 0;
-        for (const auto &book : library_log().recent(8))
-        {
-            if (more >= 2)
-            {
-                break;
-            }
-            if (s->pinned_prefix.count(book.string()) || book.string() == s->continue_name)
-            {
-                continue;
-            }
-            const LibraryLog::Entry *log = library_log().get(book);
-            if (!log || log->finished() || log->percent <= 0)
-            {
-                continue;
-            }
-            const size_t before = s->pinned_count;
-            pin(book, "Also reading: ");
-            more += s->pinned_count > before ? 1 : 0;
-        }
-    }
     for (const auto &favorite : library_log().favorites())
     {
         pin(favorite, "* ");
@@ -3693,6 +3636,20 @@ FileSelector::FileSelector(std::filesystem::path path, SystemStyling &styling, s
 
 FileSelector::~FileSelector()
 {
+}
+
+void FileSelector::focus_file(const std::filesystem::path &file)
+{
+    if (file.empty())
+    {
+        return;
+    }
+    state->path = sanitize_starting_path(file);
+    refresh_path_entries(state.get());
+    if (!file.has_filename() || !focus_entry(state.get(), file.filename().string()))
+    {
+        focus_first_item(state.get());
+    }
 }
 
 bool FileSelector::render(SDL_Surface *dest_surface, bool force_render)

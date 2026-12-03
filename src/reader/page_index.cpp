@@ -4,6 +4,8 @@
 #include "reader/views/token_view/token_line_scroller.h"
 
 #include <algorithm>
+#include <cstring>
+#include <fstream>
 
 namespace
 {
@@ -70,6 +72,129 @@ void PageIndex::start(std::shared_ptr<TokenIter> iter, std::optional<DocAddr> en
     pending_break = false;
     cached_page_size = 0;
     page_starts.clear();
+}
+
+bool PageIndex::load_cache(const std::filesystem::path &path, const std::string &want_key)
+{
+    if (path.empty() || want_key.empty())
+    {
+        return false;
+    }
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+    {
+        return false;
+    }
+    char magic[4] = {};
+    uint32_t version = 0;
+    uint32_t key_len = 0;
+    in.read(magic, 4);
+    in.read(reinterpret_cast<char *>(&version), sizeof(version));
+    in.read(reinterpret_cast<char *>(&key_len), sizeof(key_len));
+    if (!in || std::memcmp(magic, "PGIX", 4) != 0 || version != 1 || key_len != want_key.size())
+    {
+        return false;
+    }
+    std::string stored_key(key_len, '\0');
+    in.read(stored_key.data(), static_cast<std::streamsize>(key_len));
+    if (!in || stored_key != want_key)
+    {
+        return false;
+    }
+    uint32_t count = 0;
+    in.read(reinterpret_cast<char *>(&count), sizeof(count));
+    if (!in || count == 0 || count > 2000000u)
+    {
+        return false;
+    }
+    std::vector<Slot> loaded;
+    loaded.resize(count);
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        uint64_t address = 0;
+        uint16_t group = 0;
+        uint16_t para_lines = 0;
+        uint16_t para_index = 0;
+        uint8_t flags = 0;
+        in.read(reinterpret_cast<char *>(&address), sizeof(address));
+        in.read(reinterpret_cast<char *>(&group), sizeof(group));
+        in.read(reinterpret_cast<char *>(&para_lines), sizeof(para_lines));
+        in.read(reinterpret_cast<char *>(&para_index), sizeof(para_index));
+        in.read(reinterpret_cast<char *>(&flags), sizeof(flags));
+        loaded[i].address = static_cast<DocAddr>(address);
+        loaded[i].group = group;
+        loaded[i].para_lines = para_lines;
+        loaded[i].para_index = para_index;
+        loaded[i].hard_break = (flags & 1u) != 0;
+        loaded[i].blank = (flags & 2u) != 0;
+    }
+    if (!in)
+    {
+        return false;
+    }
+    it.reset();
+    end_address.reset();
+    key = want_key;
+    slots = std::move(loaded);
+    running = false;
+    complete = true;
+    have_chapter = false;
+    last_chapter = 0;
+    pending_break = false;
+    cached_page_size = 0;
+    page_starts.clear();
+    return true;
+}
+
+void PageIndex::save_cache(const std::filesystem::path &path) const
+{
+    if (!complete || key.empty() || slots.empty() || path.empty())
+    {
+        return;
+    }
+    std::error_code ec;
+    if (path.has_parent_path())
+    {
+        std::filesystem::create_directories(path.parent_path(), ec);
+    }
+    std::filesystem::path tmp = path;
+    tmp += ".tmp";
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    if (!out)
+    {
+        return;
+    }
+    const char magic[4] = {'P', 'G', 'I', 'X'};
+    const uint32_t version = 1;
+    const uint32_t key_len = static_cast<uint32_t>(key.size());
+    const uint32_t count = static_cast<uint32_t>(slots.size());
+    out.write(magic, 4);
+    out.write(reinterpret_cast<const char *>(&version), sizeof(version));
+    out.write(reinterpret_cast<const char *>(&key_len), sizeof(key_len));
+    out.write(key.data(), static_cast<std::streamsize>(key_len));
+    out.write(reinterpret_cast<const char *>(&count), sizeof(count));
+    for (const Slot &slot : slots)
+    {
+        const uint64_t address = static_cast<uint64_t>(slot.address);
+        const uint8_t flags = (slot.hard_break ? 1u : 0u) | (slot.blank ? 2u : 0u);
+        out.write(reinterpret_cast<const char *>(&address), sizeof(address));
+        out.write(reinterpret_cast<const char *>(&slot.group), sizeof(slot.group));
+        out.write(reinterpret_cast<const char *>(&slot.para_lines), sizeof(slot.para_lines));
+        out.write(reinterpret_cast<const char *>(&slot.para_index), sizeof(slot.para_index));
+        out.write(reinterpret_cast<const char *>(&flags), sizeof(flags));
+    }
+    out.close();
+    if (!out)
+    {
+        std::filesystem::remove(tmp, ec);
+        return;
+    }
+    std::filesystem::rename(tmp, path, ec);
+    if (ec)
+    {
+        std::filesystem::remove(path, ec);
+        std::filesystem::rename(tmp, path, ec);
+    }
 }
 
 bool PageIndex::pump(TokenLineScroller &scroller, int budget)

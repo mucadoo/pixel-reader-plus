@@ -2477,7 +2477,7 @@ bool ReaderView::render(SDL_Surface *dest_surface, bool force_render)
         state->counting_shown = true;
         state->counting_drawn = percent;
 
-        progress_screen::draw(dest_surface, state->sys_styling, "Counting pages", "", percent);
+        progress_screen::draw(dest_surface, state->sys_styling, "Loading", "", percent);
         return true;
     }
     update_token_view_title(get_current_address(*state));

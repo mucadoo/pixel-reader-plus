@@ -2010,11 +2010,26 @@ static int visible_text_lines(TokenViewState &state)
     return std::clamp(end - line, 1, size);
 }
 
+static std::filesystem::path page_cache_path(const TokenViewState &state)
+{
+    if (state.highlights_path.empty())
+    {
+        return {};
+    }
+    std::filesystem::path path = state.highlights_path;
+    path.replace_extension(".pages.cache");
+    return path;
+}
+
 bool TokenView::advance_page_index(bool chapter)
 {
     std::string key = page_index_key(*state, chapter);
     if (!state->page_index.matches(key))
     {
+        if (!chapter && state->page_index.load_cache(page_cache_path(*state), key))
+        {
+            return false;
+        }
         DocAddr start = 0;
         std::optional<DocAddr> end;
         if (chapter)
@@ -2038,7 +2053,12 @@ bool TokenView::advance_page_index(bool chapter)
         }
         state->page_index.start(state->doc_reader->get_iter(start), end, key);
     }
-    return state->page_index.pump(state->line_scroller, 10);
+    const bool more = state->page_index.pump(state->line_scroller, 10);
+    if (!more && !chapter && state->page_index.ready_for(key))
+    {
+        state->page_index.save_cache(page_cache_path(*state));
+    }
+    return more;
 }
 
 int TokenView::page_count_percent(bool chapter)
@@ -2060,7 +2080,16 @@ int TokenView::page_count_percent(bool chapter)
 
 bool TokenView::page_index_ready(bool chapter)
 {
-    return state->page_index.ready_for(page_index_key(*state, chapter));
+    const std::string key = page_index_key(*state, chapter);
+    if (state->page_index.ready_for(key))
+    {
+        return true;
+    }
+    if (!chapter && !state->page_index.matches(key) && state->page_index.load_cache(page_cache_path(*state), key))
+    {
+        return true;
+    }
+    return false;
 }
 
 bool TokenView::chapter_page_numbers(uint32_t &page, uint32_t &pages)

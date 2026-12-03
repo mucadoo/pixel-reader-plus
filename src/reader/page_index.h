@@ -5,6 +5,7 @@
 #include "doc_api/token_iter.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -51,6 +52,8 @@ public:
     bool matches(const std::string &key) const;
     bool ready_for(const std::string &key) const;
     void start(std::shared_ptr<TokenIter> it, std::optional<DocAddr> end, std::string key);
+    bool load_cache(const std::filesystem::path &path, const std::string &want_key);
+    void save_cache(const std::filesystem::path &path) const;
     // True while more tokens remain.
     bool pump(TokenLineScroller &scroller, int budget);
     int total_lines() const;

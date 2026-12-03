@@ -296,23 +296,40 @@ bool Dictionary::load_stardict(const std::function<void(int)> &progress)
     {
         return false;
     }
+    auto report = [&progress](int pct) {
+        if (progress)
+        {
+            progress(pct);
+        }
+    };
+    auto index_progress = [&progress](int pct) {
+        if (progress)
+        {
+            progress(pct / 4); // 0..25%
+        }
+    };
+
     // The folded spellings of the index and of the .syn file, one after another in one text.
     std::string spellings;
     std::vector<stardict::Entry> words;
-    if (!stardict::read_index(info, fold_key, words, spellings, progress))
+    if (!stardict::read_index(info, fold_key, words, spellings, index_progress))
     {
         return false;
     }
+    report(25);
     // The .syn file adds inflected forms and synonyms. Each shows the articles of the word it stands for.
     std::vector<stardict::Entry> synonyms;
     stardict::read_synonyms(info, words, fold_key, synonyms, spellings);
+    report(45);
 
     const auto spelling = [&spellings](const stardict::Entry &entry) {
         return std::string_view(spellings.data() + entry.key_offset, entry.key_length);
     };
     const auto by_spelling = [&spelling](const stardict::Entry &a, const stardict::Entry &b) { return spelling(a) < spelling(b); };
     std::stable_sort(words.begin(), words.end(), by_spelling);
-    std::stable_sort(synonyms.begin(), synonyms.end(), by_spelling);
+    report(58);
+    std::sort(synonyms.begin(), synonyms.end(), by_spelling);
+    report(70);
 
     // One line per spelling. Its places are the articles of the index words with that spelling, then the
     // articles of its synonyms, so a form such as "ran" also shows the word it is a form of. The places are
@@ -329,6 +346,16 @@ bool Dictionary::load_stardict(const std::function<void(int)> &progress)
             }
         }
         places.emplace_back(entry.offset, entry.size);
+    };
+    const auto append_uint = [](std::string &out, uint64_t v) {
+        char buf[24];
+        char *p = buf + sizeof(buf);
+        do
+        {
+            *--p = static_cast<char>('0' + (v % 10));
+            v /= 10;
+        } while (v != 0);
+        out.append(p, static_cast<size_t>(buf + sizeof(buf) - p));
     };
 
     // Reserved up front so that building the text does not copy it as it grows.
@@ -351,24 +378,33 @@ bool Dictionary::load_stardict(const std::function<void(int)> &progress)
     {
         ++h;
     }
+    const size_t total_entries = words.size() + synonyms.size();
+    int last_pct = 70;
+    std::vector<Place> places;
+    places.reserve(MAX_PLACES);
+    std::vector<const stardict::Entry *> same_word;
+    same_word.reserve(16);
     while (h < words.size() || s < synonyms.size())
     {
         const bool word_first = h < words.size() && (s >= synonyms.size() || spelling(words[h]) <= spelling(synonyms[s]));
         const std::string_view key = word_first ? spelling(words[h]) : spelling(synonyms[s]);
 
-        std::vector<Place> places;
+        places.clear();
         size_t h_end = h;
         while (h_end < words.size() && spelling(words[h_end]) == key)
         {
             ++h_end;
         }
         // A word spelled in lowercase in the index comes before the capitalized ones (RAN, Ran).
-        std::vector<const stardict::Entry *> same_word;
+        same_word.clear();
         for (size_t i = h; i < h_end; ++i)
         {
             same_word.push_back(&words[i]);
         }
-        std::stable_sort(same_word.begin(), same_word.end(), [](const stardict::Entry *a, const stardict::Entry *b) { return a->lower && !b->lower; });
+        if (same_word.size() > 1)
+        {
+            std::stable_sort(same_word.begin(), same_word.end(), [](const stardict::Entry *a, const stardict::Entry *b) { return a->lower && !b->lower; });
+        }
         for (const stardict::Entry *entry : same_word)
         {
             if (places.size() >= MAX_PLACES)
@@ -403,12 +439,23 @@ bool Dictionary::load_stardict(const std::function<void(int)> &progress)
             {
                 data += ';';
             }
-            data += std::to_string(places[i].first);
+            append_uint(data, places[i].first);
             data += ',';
-            data += std::to_string(places[i].second);
+            append_uint(data, places[i].second);
         }
         data += '\n';
+
+        if (progress && total_entries > 0)
+        {
+            const int pct = 70 + static_cast<int>(((h + s) * 30) / total_entries);
+            if (pct > last_pct)
+            {
+                last_pct = pct;
+                progress(pct);
+            }
+        }
     }
+    report(100);
     std::vector<stardict::Entry>().swap(words);
     std::vector<stardict::Entry>().swap(synonyms);
     std::string().swap(spellings);

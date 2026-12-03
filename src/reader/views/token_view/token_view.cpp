@@ -765,6 +765,12 @@ static void draw_text_line_body(
         return dark_theme ? dark[color] : light[color];
     };
 
+    int line_max_ascent = 0;
+    for (const DrawnPiece &piece : visual.layout.pieces)
+    {
+        line_max_ascent = std::max(line_max_ascent, piece.ascent);
+    }
+
     for (const LayoutWord &word : visual.layout.words)
     {
         DocAddr range_begin = state.anchor_begin < state.selected_begin ? state.anchor_begin : state.selected_begin;
@@ -779,12 +785,37 @@ static void draw_text_line_body(
         {
             continue;
         }
+        int rect_top = visual.text_y;
+        int rect_bottom = visual.text_y + visual.text_h;
+        bool have_piece = false;
+        for (const DrawnPiece &piece : visual.layout.pieces)
+        {
+            const int piece_left = piece.x + visual.origin;
+            const int piece_right = piece_left + piece.w;
+            if (piece_right <= word.x || piece_left >= word.x + word.w)
+            {
+                continue;
+            }
+            const int top = visual.text_y + (line_max_ascent - piece.ascent);
+            const int bottom = top + piece.h;
+            if (!have_piece)
+            {
+                rect_top = top;
+                rect_bottom = bottom;
+                have_piece = true;
+            }
+            else
+            {
+                rect_top = std::min(rect_top, top);
+                rect_bottom = std::max(rect_bottom, bottom);
+            }
+        }
         SDL_Color color = selected ? theme.highlight_background : marker_color(marker_index);
         SDL_Rect rect = {
             static_cast<Sint16>(word.x),
-            static_cast<Sint16>(visual.text_y),
+            static_cast<Sint16>(rect_top),
             static_cast<Uint16>(std::max(1, word.w)),
-            static_cast<Uint16>(std::max(1, visual.text_h))
+            static_cast<Uint16>(std::max(1, rect_bottom - rect_top))
         };
         SDL_FillRect(
             dest_surface,

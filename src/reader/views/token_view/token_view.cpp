@@ -892,8 +892,10 @@ static void draw_text_line_body(
         }
     }
 
-    // One shaded string for a plain line. Blended text, once per word, is what stalls a page turn.
-    if (uniform && !marked && sample && !text_line->text.empty() && !(spacing_is_custom() && !visual.layout.justified))
+    // One shaded string for a uniform line. Keeping this path even when a word on the line is
+    // selected or highlighted guarantees the line's kerning and width never shift when moving
+    // the selection cursor between lines.
+    if (uniform && sample && !text_line->text.empty() && !(spacing_is_custom() && !visual.layout.justified))
     {
         TTF_Font *font = font_for(sample->style, sample->scale);
         if (font)
@@ -937,6 +939,88 @@ static void draw_text_line_body(
                     SDL_BlitSurface(surface, nullptr, dest_surface, &dest);
                 }
                 SDL_FreeSurface(surface);
+            }
+
+            if (marked)
+            {
+                DocAddr range_begin = state.anchor_begin < state.selected_begin ? state.anchor_begin : state.selected_begin;
+                DocAddr range_end = state.anchor_end > state.focus_end ? state.anchor_end : state.focus_end;
+                for (const LayoutWord &word : visual.layout.words)
+                {
+                    const bool selected = state.selecting && state.has_selection && word.begin >= range_begin && word.begin < range_end;
+                    int marker_index = selected ? -1 : highlight_marker_at(state.highlights, word.begin);
+                    if (!selected && marker_index < 0 && matches_search(state, word))
+                    {
+                        marker_index = 0;
+                    }
+                    if (!selected && marker_index < 0)
+                    {
+                        continue;
+                    }
+                    const SDL_Color word_bg = selected ? theme.highlight_background : marker_color(marker_index);
+                    const SDL_Color word_fg = selected ? theme.highlight_text : theme.main_text;
+                    if (SDL_Surface *marked_surface = render_text_shaded(font, text_line->text.c_str(), word_fg, word_bg))
+                    {
+                        if (visual.layout.justified)
+                        {
+                            for (const DrawnPiece &piece : visual.layout.pieces)
+                            {
+                                if (piece.src_x < 0 || piece.w <= 0 || piece.text.empty() || whitespace_only(piece.text))
+                                {
+                                    continue;
+                                }
+                                const int piece_left = piece.x + visual.origin;
+                                const int piece_right = piece_left + piece.w;
+                                const int overlap_left = std::max(word.x, piece_left);
+                                const int overlap_right = std::min(word.x + word.w, piece_right);
+                                if (overlap_right <= overlap_left)
+                                {
+                                    continue;
+                                }
+                                const int src_x = piece.src_x + (overlap_left - piece_left);
+                                const int copy_w = std::min(overlap_right - overlap_left, marked_surface->w - src_x);
+                                if (src_x >= 0 && copy_w > 0)
+                                {
+                                    SDL_Rect from = {
+                                        static_cast<Sint16>(src_x),
+                                        0,
+                                        static_cast<Uint16>(copy_w),
+                                        static_cast<Uint16>(marked_surface->h)
+                                    };
+                                    SDL_Rect to = {
+                                        static_cast<Sint16>(overlap_left),
+                                        static_cast<Sint16>(visual.text_y),
+                                        0,
+                                        0
+                                    };
+                                    SDL_BlitSurface(marked_surface, &from, dest_surface, &to);
+                                }
+                            }
+                        }
+                        else
+                        {
+                            const int src_x = std::max(0, word.x - visual.origin);
+                            const int src_end = std::min(marked_surface->w, word.x + word.w - visual.origin);
+                            if (src_end > src_x)
+                            {
+                                SDL_Rect from = {
+                                    static_cast<Sint16>(src_x),
+                                    0,
+                                    static_cast<Uint16>(src_end - src_x),
+                                    static_cast<Uint16>(marked_surface->h)
+                                };
+                                SDL_Rect to = {
+                                    static_cast<Sint16>(visual.origin + src_x),
+                                    static_cast<Sint16>(visual.text_y),
+                                    0,
+                                    0
+                                };
+                                SDL_BlitSurface(marked_surface, &from, dest_surface, &to);
+                            }
+                        }
+                        SDL_FreeSurface(marked_surface);
+                    }
+                }
             }
         }
         return;

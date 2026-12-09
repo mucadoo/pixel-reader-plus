@@ -24,8 +24,12 @@ The reader reads only StarDict dictionaries (the format KOReader uses). They are
 | Portuguese | `pt-en.tar.zst` | `portuguese` |
 | Spanish | `es-en.tar.zst` | `spanish` |
 | Italian | `it-en.tar.zst` | `italian` |
+| English → Portuguese | `en-pt.tar.zst` | `english-portuguese` |
+| English → French | `en-fr.tar.zst` | `english-french` |
+| English → Spanish | `en-es.tar.zst` | `english-spanish` |
+| English → Italian | `en-it.tar.zst` | `english-italian` |
 
-The archive for `fr-en` extracts to a folder `fr-en` with `fr-en.ifo`, `fr-en.idx`, `fr-en.dict.dz` and `fr-en.syn`. Keep those four files (the `.css` and `res` folder are not needed) in `resources/dictionary/french`. The other languages work the same way. The `X-en` dictionaries give English meanings for the foreign word. A language with no folder uses the English dictionary, and the book menu lists only the folders on the card.
+The archive for `fr-en` extracts to a folder `fr-en` with `fr-en.ifo`, `fr-en.idx`, `fr-en.dict.dz` and `fr-en.syn`. Keep those four files (the `.css` and `res` folder are not needed) in `resources/dictionary/french`. The other languages work the same way. The `X-en` dictionaries give English meanings for the foreign word; the `en-X` ones give a translation of an English word into that language. Auto still follows the book's language (`english`, `french`, …). Pick `english-portuguese` (or Look up in...) when you want English→Portuguese. A language with no folder uses the English dictionary, and the book menu lists only the folders on the card.
 
 On Windows the archives open with `tar -xf` (Windows 10 and later). The [spruce-patch](https://github.com/mucadoo/spruce-patch) installer does this for you.
 

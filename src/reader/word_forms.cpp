@@ -303,6 +303,11 @@ Language language_for(const std::string &dictionary_name)
             c = static_cast<char>(c - 'A' + 'a');
         }
     }
+    // english-portuguese and en-pt look English words up into another language: stem as English.
+    if (name.rfind("english", 0) == 0 || name.rfind("en-", 0) == 0 || name.rfind("en_", 0) == 0)
+    {
+        return Language::English;
+    }
     if (name.rfind("fr", 0) == 0 || name.find("french") != std::string::npos || name.find("fran") != std::string::npos)
     {
         return Language::French;

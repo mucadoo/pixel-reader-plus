@@ -154,7 +154,8 @@ bool is_trim_punct(const std::string &s, size_t at, size_t next)
 bool is_pickable(entry_layout::Kind kind)
 {
     using entry_layout::Kind;
-    return kind == Kind::Headword || kind == Kind::Sense || kind == Kind::Example || kind == Kind::Detail || kind == Kind::Plain;
+    return kind == Kind::Headword || kind == Kind::Sense || kind == Kind::Example || kind == Kind::Gloss
+        || kind == Kind::Detail || kind == Kind::Plain;
 }
 
 } // namespace
@@ -187,8 +188,8 @@ void DefinitionView::build_layout()
         {
             text = upper_ascii(text);
         }
-        // A meaning's later rows line up after its number; an example is indented under the meaning.
-        const int base_indent = block.kind == Kind::Example ? 18 : 0;
+        // A meaning's later rows line up after its number; examples and bilingual glosses sit under it.
+        const int base_indent = (block.kind == Kind::Example || block.kind == Kind::Gloss) ? 18 : 0;
         const int hang = block.kind == Kind::Sense ? width_of(text.substr(0, block.number_end)) : base_indent;
         const std::vector<std::string> wrapped = wrap_body(font, text, full_width - hang);
         for (size_t i = 0; i < wrapped.size(); ++i)
@@ -446,6 +447,7 @@ bool DefinitionView::render(SDL_Surface *dest_surface, bool force_render)
             draw_text(row.text, x, row_y, theme.main_text);
             break;
         case Kind::Example:
+        case Kind::Gloss:
         case Kind::Detail:
         case Kind::Pron:
         case Kind::Subhead:

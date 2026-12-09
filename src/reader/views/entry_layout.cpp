@@ -99,6 +99,24 @@ bool is_lone_label(const std::string &text)
     return text.find('(', 1) == std::string::npos && text.find(')') == text.size() - 1;
 }
 
+// Inflection / form lines that are not meanings: "run (third-person singular ...)", "livre m (plural livres)".
+bool looks_like_forms(const std::string &text)
+{
+    static const char *const markers[] = {
+        "third-person", "present participle", "past participle", "simple past", "simple present",
+        "uncountable", "countable", "comparative", "superlative", "feminine", "masculine",
+        "plural", "singular", "past tense", "gerund", "infinitive", "conjugation",
+    };
+    for (const char *marker : markers)
+    {
+        if (text.find(marker) != std::string::npos)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Lines that name a related word under a part of speech: "Synonym: bouquin", "Coordinate term: walk".
 bool is_related_line(const std::string &text)
 {
@@ -177,6 +195,19 @@ std::vector<Block> parse(const std::string &raw, bool compact)
             continue;
         }
 
+        // Headword / form lines are marked with \x03 by strip_markup().
+        if (line.front() == '\x03')
+        {
+            const std::string hw = trim(line.substr(1));
+            if (!hw.empty())
+            {
+                add(Kind::Headword, hw);
+                have_headword = true;
+                in_detail = false;
+            }
+            continue;
+        }
+
         // "[English]": a dictionary's name in front of its entry.
         if (line.size() > 2 && line.front() == '[' && line.back() == ']' && line.find(']') == line.size() - 1)
         {
@@ -232,7 +263,15 @@ std::vector<Block> parse(const std::string &raw, bool compact)
             continue;
         }
 
-        if (!have_headword && line.size() <= 48 && line.back() != '.' && line.find(';') == std::string::npos)
+        // A short line, or a longer inflection line, before any meaning is the headword / forms.
+        if (!have_headword && line.back() != '.' && line.find(';') == std::string::npos
+            && (line.size() <= 96 || looks_like_forms(line)))
+        {
+            add(Kind::Headword, line);
+            have_headword = true;
+            continue;
+        }
+        if (!have_headword && looks_like_forms(line))
         {
             add(Kind::Headword, line);
             have_headword = true;

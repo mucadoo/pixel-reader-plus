@@ -145,6 +145,18 @@ std::string strip_markup(const std::string &markup)
                     out.push_back('\x02');
                 }
             }
+            // The headword line holds the word and its forms (tense, plural, gender), not a meaning.
+            if (!is_closing && tag.find("headword-line") != std::string::npos)
+            {
+                if (!out.empty() && out.back() != '\n' && out.back() != '\x02' && out.back() != '\x03')
+                {
+                    out.push_back('\n');
+                }
+                if (out.empty() || out.back() == '\n')
+                {
+                    out.push_back('\x03');
+                }
+            }
             i = close;
         }
         else if (c == '&')

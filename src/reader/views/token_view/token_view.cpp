@@ -1576,12 +1576,14 @@ bool TokenView::render(SDL_Surface *dest_surface, bool force_render)
 }
 
 // Adjust scroll amount to avoid going beyond start or end of book.
-static int get_bounded_scroll_amount(TokenLineScroller &line_scroller, int num_display_lines, int num_lines)
+// min_remaining is how many lines must still sit at or below the top of the screen: a full
+// screen in scroll mode, or just one line in page mode so a short last page can still open.
+static int get_bounded_scroll_amount(TokenLineScroller &line_scroller, int discover_lines, int min_remaining, int num_lines)
 {
     {
         // if start/end of book is within reach, make sure it is discovered
-        line_scroller.get_line_relative(num_display_lines);
-        line_scroller.get_line_relative(-num_display_lines);
+        line_scroller.get_line_relative(discover_lines);
+        line_scroller.get_line_relative(-discover_lines);
     }
 
     int cur_line = line_scroller.get_line_number();
@@ -1591,7 +1593,7 @@ static int get_bounded_scroll_amount(TokenLineScroller &line_scroller, int num_d
     if (end_line)
     {
         new_line = std::min(
-            *end_line - num_display_lines,
+            *end_line - std::max(1, min_remaining),
             new_line
         );
     }
@@ -1618,9 +1620,18 @@ bool TokenView::at_end() const
 
 void TokenView::scroll(int num_lines)
 {
+    const int size = std::max(1, state->num_text_display_lines());
+    // Page mode must be allowed to land on the first line of a short last page. The old
+    // clamp of (end - screen height) left the reader stuck one page early whenever the
+    // final page had fewer lines than the screen (e.g. chapter 3/4 with no way to open 4/4).
+    const int min_remaining =
+        state->token_view_styling.get_reading_mode() == ReadingMode::Page && page_index_ready(false)
+            ? 1
+            : size;
     num_lines = get_bounded_scroll_amount(
         state->line_scroller,
-        state->num_text_display_lines(),
+        size,
+        min_remaining,
         num_lines
     );
     if (num_lines != 0)

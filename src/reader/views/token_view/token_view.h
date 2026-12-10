@@ -94,6 +94,8 @@ public:
     void toggle_extend_selection();
     void move_word_selection(SDLKey key);
     std::string selected_lookup() const;
+    // Every progress-bar figure as a short report (label: value), for the status screen.
+    std::string bar_status_report() const;
     // The link the first selected word belongs to, or null.
     std::shared_ptr<const std::string> selected_link() const;
     bool selected_is_highlighted() const;

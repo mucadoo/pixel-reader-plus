@@ -2198,6 +2198,13 @@ void ReaderView::open_book_menu()
             state->sys_styling
         ));
     }});
+    add({"Bar status", [this]() {
+        state->view_stack.push(std::make_shared<DefinitionView>(
+            "Bar status",
+            state->token_view->bar_status_report(),
+            state->sys_styling
+        ));
+    }});
     group = "Marks";
     if (!state->undo.empty())
     {

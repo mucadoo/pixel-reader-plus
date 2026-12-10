@@ -609,6 +609,36 @@ static std::string bar_text(const TokenViewState &state, BarItem item)
     }
 }
 
+std::string TokenView::bar_status_report() const
+{
+    // Same order as the settings list, every figure the bar can show.
+    static const BarItem items[] = {
+        BarItem::ChapterTitle,
+        BarItem::BookTitle,
+        BarItem::Page,
+        BarItem::ChapterPercent,
+        BarItem::BookPercent,
+        BarItem::Time,
+        BarItem::Date,
+        BarItem::ChapterNumber,
+        BarItem::ChapterPagesLeft,
+        BarItem::BookPagesLeft,
+        BarItem::BookPageOf,
+        BarItem::ChapterPageOf,
+        BarItem::Battery,
+    };
+    std::string out;
+    for (BarItem item : items)
+    {
+        const std::string value = bar_text(*state, item);
+        out += bar_item_label(item);
+        out += ": ";
+        out += value.empty() ? "-" : value;
+        out += '\n';
+    }
+    return out;
+}
+
 TokenView::TokenView(
     std::shared_ptr<DocReader> reader,
     DocAddr address,
@@ -2630,12 +2660,7 @@ void TokenView::toggle_extend_selection()
 
 std::string TokenView::selected_lookup() const
 {
-    int index = word_index(*state, state->selected_begin);
-    if (index < 0)
-    {
-        return "";
-    }
-    const LayoutWord &word = state->page_words[index];
+    const auto bounds = selection_bounds(*state);
     // A word split over two lines is looked up whole.
     const auto join = [](const std::string &front, const std::string &back) {
         std::string head = front;
@@ -2645,15 +2670,45 @@ std::string TokenView::selected_lookup() const
         }
         return head + back;
     };
-    if (word.hyphen_end && index + 1 < static_cast<int>(state->page_words.size()))
+
+    // Every selected word, joined as a phrase. Look up and Search use this whole string.
+    std::string phrase;
+    int first = -1;
+    const int count = static_cast<int>(state->page_words.size());
+    for (int i = 0; i < count; ++i)
     {
-        return join(word.lookup, state->page_words[index + 1].lookup);
+        const LayoutWord &word = state->page_words[i];
+        if (word.end <= bounds.first || word.begin >= bounds.second)
+        {
+            continue;
+        }
+        if (first < 0)
+        {
+            first = i;
+        }
+        // The back half of a hyphen pair was already joined into the previous piece.
+        if (i > first && state->page_words[i - 1].hyphen_end)
+        {
+            continue;
+        }
+
+        std::string piece = word.lookup;
+        if (i == first && i > 0 && state->page_words[i - 1].hyphen_end)
+        {
+            piece = join(state->page_words[i - 1].lookup, word.lookup);
+        }
+        else if (word.hyphen_end && i + 1 < count)
+        {
+            piece = join(word.lookup, state->page_words[i + 1].lookup);
+        }
+
+        if (!phrase.empty())
+        {
+            phrase += ' ';
+        }
+        phrase += piece;
     }
-    if (index > 0 && state->page_words[index - 1].hyphen_end)
-    {
-        return join(state->page_words[index - 1].lookup, word.lookup);
-    }
-    return word.lookup;
+    return phrase;
 }
 
 std::shared_ptr<const std::string> TokenView::selected_link() const

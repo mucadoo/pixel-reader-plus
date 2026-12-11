@@ -1916,6 +1916,14 @@ void ReaderView::open_book_menu()
     {
         add({"Chapters", [this]() { open_toc_menu(*this, *state); }});
     }
+    // On the first screen: Select then Status, no Tools dig.
+    add({"Status", [this]() {
+        state->view_stack.push(std::make_shared<DefinitionView>(
+            "Status",
+            state->token_view->bar_status_report(),
+            state->sys_styling
+        ));
+    }});
     if (state->search_hits && !state->search_hits->empty())
     {
         const std::string place = std::to_string(state->search_index + 1) + " / " + std::to_string(state->search_hits->size());
@@ -2195,13 +2203,6 @@ void ReaderView::open_book_menu()
                     [](const std::string &path) { return std::filesystem::path(path).stem().string(); }
                 );
             }(),
-            state->sys_styling
-        ));
-    }});
-    add({"Bar status", [this]() {
-        state->view_stack.push(std::make_shared<DefinitionView>(
-            "Bar status",
-            state->token_view->bar_status_report(),
             state->sys_styling
         ));
     }});

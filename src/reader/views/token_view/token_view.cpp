@@ -636,6 +636,7 @@ std::vector<TokenView::StatusFact> TokenView::status_facts() const
 
     section("Book");
     fact(BarItem::BookTitle, "Title");
+    fact(BarItem::ChapterNumber, "Chapter");
     fact(BarItem::BookPercent, "Progress");
     // Page and Book page are the same counted n/total; Page only differs when the
     // book lists printed page numbers, which then replace it. Show one Page row,
@@ -664,7 +665,6 @@ std::vector<TokenView::StatusFact> TokenView::status_facts() const
 
     section("Chapter");
     fact(BarItem::ChapterTitle, "Title");
-    fact(BarItem::ChapterNumber, "Chapter");
     fact(BarItem::ChapterPercent, "Progress");
     fact(BarItem::ChapterPageOf, "Page");
     fact(BarItem::ChapterPagesLeft, "Pages left");

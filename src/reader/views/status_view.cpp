@@ -78,12 +78,23 @@ bool StatusView::render(SDL_Surface *dest, bool force_render)
     SDL_Rect clip = {0, static_cast<Sint16>(top), static_cast<Uint16>(width), static_cast<Uint16>(view_h)};
     SDL_SetClipRect(dest, &clip);
 
+    // Label column only as wide as the longest label, so titles get the leftover space.
+    const int gap = 12;
+    const int max_label_w = (width - pad * 2) * 40 / 100;
+    int label_w = 0;
+    for (const Row &row : rows)
+    {
+        if (row.kind != Row::Kind::Fact)
+        {
+            continue;
+        }
+        label_w = std::max(label_w, std::min(max_label_w, text_width(font, row.label)));
+    }
+    const int value_x = pad + label_w + gap;
+    const int value_w = std::max(0, width - value_x - pad);
+
     int y = top - scroll_px;
     first_section = true;
-    const int label_w = (width - pad * 2) * 55 / 100;
-    const int value_x = pad + label_w + 8;
-    const int value_w = width - value_x - pad;
-
     for (const Row &row : rows)
     {
         if (row.kind == Row::Kind::Section)
@@ -139,8 +150,10 @@ bool StatusView::render(SDL_Surface *dest, bool force_render)
             );
             if (value)
             {
-                // Values hug the right so the eye scans a clean column.
-                const int x = value_x + std::max(0, value_w - value->w);
+                // Short values hug the right; long titles start after the label and use the rest.
+                const int x = value->w < value_w
+                    ? value_x + (value_w - value->w)
+                    : value_x;
                 blit_crop(value.get(), dest, x, text_y, value_w);
             }
         }

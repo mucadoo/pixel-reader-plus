@@ -609,34 +609,46 @@ static std::string bar_text(const TokenViewState &state, BarItem item)
     }
 }
 
-std::string TokenView::bar_status_report() const
+std::vector<TokenView::StatusFact> TokenView::status_facts() const
 {
-    // Same order as the settings list, every figure the bar can show.
-    static const BarItem items[] = {
-        BarItem::ChapterTitle,
-        BarItem::BookTitle,
-        BarItem::Page,
-        BarItem::ChapterPercent,
-        BarItem::BookPercent,
-        BarItem::Time,
-        BarItem::Date,
-        BarItem::ChapterNumber,
-        BarItem::ChapterPagesLeft,
-        BarItem::BookPagesLeft,
-        BarItem::BookPageOf,
-        BarItem::ChapterPageOf,
-        BarItem::Battery,
+    // Device first (glance), then where you are in the book, then the chapter.
+    std::vector<StatusFact> rows;
+    const auto section = [&](const char *name) {
+        rows.push_back({StatusFact::Kind::Section, name, {}});
     };
-    std::string out;
-    for (BarItem item : items)
-    {
-        const std::string value = bar_text(*state, item);
-        out += bar_item_label(item);
-        out += ": ";
-        out += value.empty() ? "-" : value;
-        out += '\n';
-    }
-    return out;
+    const auto fact = [&](BarItem item, const char *label = nullptr) {
+        std::string value = bar_text(*state, item);
+        if (value.empty())
+        {
+            value = "-";
+        }
+        rows.push_back({
+            StatusFact::Kind::Fact,
+            label ? label : bar_item_label(item),
+            std::move(value)
+        });
+    };
+
+    section("Now");
+    fact(BarItem::Time);
+    fact(BarItem::Date);
+    fact(BarItem::Battery);
+
+    section("Book");
+    fact(BarItem::BookTitle, "Title");
+    fact(BarItem::BookPercent, "Progress");
+    fact(BarItem::Page);
+    fact(BarItem::BookPageOf, "Book page");
+    fact(BarItem::BookPagesLeft, "Pages left");
+
+    section("Chapter");
+    fact(BarItem::ChapterTitle, "Title");
+    fact(BarItem::ChapterNumber, "Chapter");
+    fact(BarItem::ChapterPercent, "Progress");
+    fact(BarItem::ChapterPageOf, "Chapter page");
+    fact(BarItem::ChapterPagesLeft, "Pages left");
+
+    return rows;
 }
 
 TokenView::TokenView(

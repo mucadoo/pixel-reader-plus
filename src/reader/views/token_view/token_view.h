@@ -94,8 +94,15 @@ public:
     void toggle_extend_selection();
     void move_word_selection(SDLKey key);
     std::string selected_lookup() const;
-    // Every progress-bar figure as a short report (label: value), for the status screen.
-    std::string bar_status_report() const;
+    // Progress and device figures for the Status screen, grouped for reading.
+    struct StatusFact
+    {
+        enum class Kind { Section, Fact };
+        Kind kind = Kind::Fact;
+        std::string label;
+        std::string value;
+    };
+    std::vector<StatusFact> status_facts() const;
     // The link the first selected word belongs to, or null.
     std::shared_ptr<const std::string> selected_link() const;
     bool selected_is_highlighted() const;

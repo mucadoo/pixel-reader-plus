@@ -43,6 +43,7 @@
 #include "reader/view_stack.h"
 #include "reader/wifi_upload.h"
 #include "./reading_history_view.h"
+#include "./status_view.h"
 
 #include "doc_api/doc_reader.h"
 #include <cmath>
@@ -1918,10 +1919,22 @@ void ReaderView::open_book_menu()
     }
     // On the first screen: Select then Status, no Tools dig.
     add({"Status", [this]() {
-        state->view_stack.push(std::make_shared<DefinitionView>(
-            "Status",
-            state->token_view->bar_status_report(),
-            state->sys_styling
+        state->view_stack.push(std::make_shared<StatusView>(
+            state->sys_styling,
+            [this]() {
+                std::vector<StatusView::Row> rows;
+                for (const auto &fact : state->token_view->status_facts())
+                {
+                    rows.push_back({
+                        fact.kind == TokenView::StatusFact::Kind::Section
+                            ? StatusView::Row::Kind::Section
+                            : StatusView::Row::Kind::Fact,
+                        fact.label,
+                        fact.value
+                    });
+                }
+                return rows;
+            }
         ));
     }});
     if (state->search_hits && !state->search_hits->empty())

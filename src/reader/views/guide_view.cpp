@@ -54,7 +54,7 @@ const std::vector<Section> &sections()
         }},
         {"Book menu", {
             {"A / B", "A opens a group, B goes back. Press Select again to close the menu."},
-            {"Status", "On the first screen: every progress figure at once (page, percent, time, battery and the rest)."},
+            {"Status", "On the first screen: Now (time, date, battery), then Book and Chapter. Time and battery stay current while it is open."},
             {"Go to", "Chapters (Y finds one by letters), Go to %, Go to page, Book map, Skim the book and Jump back."},
             {"Search", "Search in book. After you pick a result the words stay marked: L1 and R1 step between matches, and Clear search ends it."},
             {"Marks", "Bookmarks (A goes, X deletes, Y renames), Highlights (Y adds a note, Start shows one kind), Next and Previous mark, export and import, Highlight tools and Undo delete."},

@@ -637,15 +637,36 @@ std::vector<TokenView::StatusFact> TokenView::status_facts() const
     section("Book");
     fact(BarItem::BookTitle, "Title");
     fact(BarItem::BookPercent, "Progress");
-    fact(BarItem::Page);
-    fact(BarItem::BookPageOf, "Book page");
+    // Page and Book page are the same counted n/total; Page only differs when the
+    // book lists printed page numbers, which then replace it. Show one Page row,
+    // and Printed only when that override is active.
+    {
+        const std::string counted = bar_text(*state, BarItem::BookPageOf);
+        const std::string page = bar_text(*state, BarItem::Page);
+        if (!counted.empty())
+        {
+            rows.push_back({StatusFact::Kind::Fact, "Page", counted});
+        }
+        else if (!page.empty())
+        {
+            rows.push_back({StatusFact::Kind::Fact, "Page", page});
+        }
+        else
+        {
+            rows.push_back({StatusFact::Kind::Fact, "Page", "-"});
+        }
+        if (!state->title_label.empty() && !counted.empty() && page != counted)
+        {
+            rows.push_back({StatusFact::Kind::Fact, "Printed", state->title_label});
+        }
+    }
     fact(BarItem::BookPagesLeft, "Pages left");
 
     section("Chapter");
     fact(BarItem::ChapterTitle, "Title");
     fact(BarItem::ChapterNumber, "Chapter");
     fact(BarItem::ChapterPercent, "Progress");
-    fact(BarItem::ChapterPageOf, "Chapter page");
+    fact(BarItem::ChapterPageOf, "Page");
     fact(BarItem::ChapterPagesLeft, "Pages left");
 
     return rows;
